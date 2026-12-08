@@ -2177,6 +2177,266 @@ function acPeriodsUI() {
 const _tb9 = table;
 table = function (k, m) { return k == 'acct' ? acctUI() : _tb9(k, m); };
 
+// ===== Class timetables =====
+// One timetable per class: days down the side, lesson times across the top, lessons merged across the hours they run, subject in bold with the teacher below.
+// The generator places each subject's weekly hours without clashing a teacher with another class. Lessons can be edited by hand (those become "locked" so a new
+// generate keeps them). Lesson times and breaks are editable. Two permissions control it:
+//   timetable.edit      create timetables, generate, and edit lessons
+//   timetable.settings  change lesson times, breaks and the days
+// In cloud mode the timetable is saved with the institution (config key "timetable") and the server enforces the same permissions.
+PERMCAT['timetable.edit'] = 'Create and edit class timetables'; PERMCAT['timetable.settings'] = 'Change lesson times and breaks';
+ADMINP.push('timetable.edit', 'timetable.settings'); REG.push('timetable.edit', 'timetable.settings'); ROLEP.Principal.push('timetable.edit', 'timetable.settings'); HODP.push('timetable.edit');
+if (!KEYS.includes('ttcfg')) KEYS.push('ttcfg'); DB.ttcfg = DB.ttcfg || [];
+
+const ttPad = (n) => String(n).padStart(2, '0');
+const ttDefault = () => ({ periods: Array.from({ length: 9 }, (_, i) => ({ start: ttPad(8 + i) + ':00', end: ttPad(9 + i) + ':00', kind: 'lesson', label: '' })), days: ['MON', 'TUE', 'WED', 'THUR', 'FRI'], sets: [] });
+const ttCfg = () => { if (!DB.ttcfg || !DB.ttcfg.length) DB.ttcfg = [ttDefault()]; return DB.ttcfg[0]; };
+const TT = { sel: null, view: 'class', teacher: '', form: null, open: '' };
+const ttUid = () => Math.random().toString(36).slice(2, 10);
+const ttMin = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3, 5);
+const ttHm = (m) => ttPad(Math.floor(m / 60)) + ':' + ttPad(m % 60);
+const ttFmt = (hm) => { const h = +hm.slice(0, 2); return ttPad(h % 12 || 12) + ':' + hm.slice(3, 5) + ' ' + (h < 12 ? 'AM' : 'PM'); };
+const ttKey = (t) => String(t || '').trim().toLowerCase();
+const ttCanEdit = () => hasPerm('timetable.edit') || (isCloud && cloud.perms.has('settings.manage'));
+const ttCanSet = () => hasPerm('timetable.settings') || (isCloud && cloud.perms.has('settings.manage'));
+const _ct93 = can;
+can = function (k) { return k == 'timetable' ? (isCloud ? !!logged : (_ct93(k) || ttCanEdit())) : _ct93(k); };
+
+// cloud: the timetable comes with the institution settings
+const _cld93 = cloudLoad;
+cloudLoad = async function () { await _cld93.apply(this, arguments); DB.ttcfg = cloud.cf && cloud.cf.timetable ? [cloud.cf.timetable] : []; };
+
+async function ttSave() {
+  if (isCloud) { await http('PUT', '/v1/config/timetable', { value: ttCfg() }); if (cloud.cf) cloud.cf.timetable = ttCfg(); } else persist();
+}
+async function ttDo(fn, msg) {
+  const snap = JSON.stringify(ttCfg());
+  try { const r = fn(ttCfg()); if (r === false) return render(); await ttSave(); if (msg) toast(typeof msg == 'function' ? msg() : msg); }
+  catch (e) { DB.ttcfg = [JSON.parse(snap)]; toast(e.message || 'Could not save the timetable'); }
+  render();
+}
+const ttAsk = (m) => (typeof confirm == 'function' ? confirm(m) : true);
+const ttCur = () => { const c = ttCfg(); return c.sets.find((s) => s.id == TT.sel) || c.sets[0] || null; };
+const ttVal = (id) => { const e = document.querySelector('#' + id); return e ? String(e.value).trim() : ''; };
+
+// ----- the grid -----
+function ttGrid(st, cfg, edit) {
+  const P = cfg.periods, n = P.length, nd = cfg.days.length;
+  const head = `<tr><th class="ttd"></th>${P.map((p) => (p.kind == 'break' ? `<th class="ttb">${esc(p.label || 'BREAK')}<br><span>${ttFmt(p.start)} –<br>${ttFmt(p.end)}</span></th>` : `<th>${ttFmt(p.start)} –<br>${ttFmt(p.end)}</th>`)).join('')}</tr>`;
+  const rows = cfg.days.map((d, di) => {
+    let tds = '', i = 0;
+    while (i < n) {
+      if (P[i].kind == 'break') { if (di == 0) tds += `<td class="ttb" rowspan="${nd}"><div class="ttv">${esc(P[i].label || 'BREAK')}</div></td>`; i++; continue; }
+      const l = st.lessons.find((x) => x.day == di && x.p == i);
+      if (l) { tds += `<td colspan="${l.span}" class="ttl${l.locked ? ' ttk' : ''}"${edit ? ` onclick="ttEditLesson('${l.id}')" title="Click to edit"` : ''}><b>${esc(l.subject)}</b><div>${esc(l.teacher || '')}</div>${l.room ? `<small>${esc(l.room)}</small>` : ''}</td>`; i += l.span; continue; }
+      tds += `<td class="tte"${edit ? ` onclick="ttNew(${di},${i})" title="Click to add a lesson"` : ''}></td>`; i++;
+    }
+    return `<tr><th class="ttd">${esc(d)}</th>${tds}</tr>`;
+  }).join('');
+  return `<table class="tt">${head}${rows}</table>`;
+}
+const ttCss = `.tt{width:100%;border-collapse:collapse;table-layout:fixed;font-family:'Times New Roman',serif}.tt th,.tt td{border:1px solid #222;text-align:center;vertical-align:middle;padding:4px;word-wrap:break-word}.tt th{font-size:11px;background:#fff}.tt .ttd{width:52px;font-size:11px}.tt td{height:64px;font-size:13px}.tt .ttl b{display:block;font-size:13px}.tt .ttl small{display:block;font-size:10px;color:#555}.tt .ttb{background:#e9edef;font-size:11px;color:#333}.tt .ttb span{font-weight:400;font-size:9px}.ttv{writing-mode:vertical-rl;transform:rotate(180deg);margin:auto;font-weight:700;letter-spacing:2px;font-size:11px}.tt .ttl.ttk{background:#fff8e1}.tt.ed .ttl,.tt.ed .tte{cursor:pointer}.tt.ed .tte:hover{background:#e8f4f8}.tt.ed .ttl:hover{background:#dff0f5}`;
+function ttDoc(st, cfg, title) {
+  return `<html><head><title>${esc(title)}</title><style>@page{size:A4 landscape;margin:10mm}body{font-family:'Times New Roman',serif;color:#111;margin:0}${ttCss}.tt td{height:70px}</style></head><body>${lhCore(null, '')}<hr style="border:0;border-top:3px double #222;margin:8px 0"><div style="text-align:center;font-weight:700;font-size:13px;margin:8px 0">${esc(title)}</div>${ttGrid(st, cfg, false)}${footHtml()}</body></html>`;
+}
+function ttPrint() { const st = ttView(); if (st) printHtmlDoc(ttDoc(st.st, ttCfg(), st.title)); }
+function ttView() {
+  const cfg = ttCfg();
+  if (TT.view == 'teacher' && TT.teacher) {
+    const lessons = []; cfg.sets.forEach((s) => s.lessons.forEach((l) => { if (ttKey(l.teacher) == ttKey(TT.teacher)) lessons.push({ ...l, teacher: s.cls, room: l.room || '' }); }));
+    return { st: { lessons }, title: String(TT.teacher).toUpperCase() + ' TEACHING TIMETABLE', ro: true };
+  }
+  const st = ttCur(); return st ? { st, title: (st.title || st.cls).toUpperCase(), ro: false } : null;
+}
+
+// ----- page -----
+function ttPage() {
+  const cfg = ttCfg(), ce = ttCanEdit(), cs = ttCanSet(), cur = ttCur(), v = ttView();
+  if (cur) TT.sel = cur.id;
+  const teachers = [...new Set(cfg.sets.flatMap((s) => s.lessons.map((l) => l.teacher).filter(Boolean)))].sort();
+  const staffNames = [...new Set([...(DB.staff || []).map((s) => s.name), ...teachers, ...cfg.sets.flatMap((s) => (s.load || []).map((r) => r.teacher).filter(Boolean))])].filter(Boolean);
+  const subs = [...new Set(cfg.sets.flatMap((s) => (s.load || []).map((r) => r.subject).filter(Boolean)))];
+  const bar = `<div class="bar" style="flex-wrap:wrap;gap:8px;align-items:center">
+<select id="tt_sel" onchange="TT.view='class';TT.sel=this.value;TT.form=null;render()"${cfg.sets.length ? '' : ' disabled'}>${cfg.sets.map((s) => `<option value="${esc(s.id)}"${cur && s.id == cur.id && TT.view == 'class' ? ' selected' : ''}>${esc(s.cls)}</option>`).join('')}</select>
+<select id="tt_tch" onchange="TT.view=this.value?'teacher':'class';TT.teacher=this.value;TT.form=null;render()"><option value="">Teacher view…</option>${teachers.map((t) => `<option${TT.view == 'teacher' && TT.teacher == t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+${ce ? '<button onclick="ttSetForm()">New class timetable</button>' : ''}${v ? '<button class="g2" onclick="ttPrint()">Print / save as PDF</button>' : ''}</div>`;
+  const head = `<h2>Timetable</h2><p class="sub">${ce ? 'Add each class, list its subjects, teachers and weekly hours, then press Generate. Click any lesson or empty cell to change it by hand.' : 'Class timetables. You can view and print them; you do not have permission to edit them.'}</p><style>${ttCss}</style>`;
+  const datalists = `<datalist id="tt_dl_t">${staffNames.map((n) => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="tt_dl_s">${subs.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  if (!cfg.sets.length) return head + bar + ttForm(cfg) + `<div class="card">${ce ? 'No class timetable yet. Press <b>New class timetable</b> to start.' : 'No timetable has been published yet.'}</div>` + datalists + ttTimesCard(cfg, cs);
+  return head + bar + ttForm(cfg) + (v ? `<div class="card" style="overflow:auto"><div style="text-align:center;font-weight:700;margin-bottom:8px">${esc(v.title)}</div>${ttGrid(v.st, cfg, ce && !v.ro).replace('class="tt"', ce && !v.ro ? 'class="tt ed"' : 'class="tt"')}${v.ro ? '' : `<p class="sub" style="margin:8px 0 0">Shaded cream lessons were edited by hand and stay in place when you press Generate again.</p>`}</div>` : '')
+    + (ce && !v.ro ? ttActions(cur) + ttLoadCard(cur) : '') + ttTimesCard(cfg, cs) + datalists;
+}
+function ttActions(cur) {
+  return `<div class="bar" style="flex-wrap:wrap;gap:8px"><button onclick="ttGenerate('${esc(cur.id)}')">Generate this class</button><button class="g2" onclick="ttGenerate('all')">Generate all classes</button><button class="g2" onclick="ttClear('${esc(cur.id)}',false)">Clear generated lessons</button><button class="g2" onclick="ttClear('${esc(cur.id)}',true)">Clear everything</button><button class="g2" onclick="ttSetForm('${esc(cur.id)}')">Rename</button><button class="x" onclick="ttDelSet('${esc(cur.id)}')">Delete this timetable</button></div>`;
+}
+function ttLoadCard(cur) {
+  const rows = (cur.load || []).map((r, i) => `<tr><td><input list="tt_dl_s" value="${esc(r.subject)}" onchange="ttLoadSet(${i},'subject',this.value)"></td><td><input list="tt_dl_t" value="${esc(r.teacher || '')}" onchange="ttLoadSet(${i},'teacher',this.value)"></td><td><input type="number" min="1" max="40" style="width:70px" value="${+r.hours || 1}" onchange="ttLoadSet(${i},'hours',this.value)"></td><td><input type="number" min="1" max="6" style="width:70px" value="${+r.block || 2}" onchange="ttLoadSet(${i},'block',this.value)"></td><td><button class="x" onclick="ttLoadDel(${i})">Remove</button></td></tr>`).join('');
+  return `<div class="card tw"><h3>Subjects, teachers and hours for ${esc(cur.cls)}</h3><p class="sub">Hours are lesson periods per week. "Longest block" is the most periods of this subject placed back to back, for example 3 hours becomes one three-hour lesson.</p><table><tr><th>Subject</th><th>Teacher</th><th>Hours per week</th><th>Longest block</th><th></th></tr>${rows}</table><div class="bar"><button class="g2" onclick="ttLoadAdd()">Add subject</button></div></div>`;
+}
+function ttTimesCard(cfg, cs) {
+  const ro = cs ? '' : ' disabled';
+  const rows = cfg.periods.map((p, i) => `<tr><td>${i + 1}</td><td><input type="time" value="${p.start}" onchange="ttPeriodSet(${i},'start',this.value)"${ro}></td><td><input type="time" value="${p.end}" onchange="ttPeriodSet(${i},'end',this.value)"${ro}></td><td><select onchange="ttPeriodSet(${i},'kind',this.value)"${ro}><option value="lesson"${p.kind == 'lesson' ? ' selected' : ''}>Lesson</option><option value="break"${p.kind == 'break' ? ' selected' : ''}>Break</option></select></td><td><input value="${esc(p.label || '')}" placeholder="${p.kind == 'break' ? 'e.g. LUNCH' : ''}" onchange="ttPeriodSet(${i},'label',this.value)"${ro}></td><td>${cs ? `<button class="g2" onclick="ttPeriodAdd(${i},'lesson')">+ Lesson below</button> <button class="g2" onclick="ttPeriodAdd(${i},'break')">+ Break below</button> <button class="x" onclick="ttPeriodDel(${i})">Remove</button>` : ''}</td></tr>`).join('');
+  return `<div class="card tw"><h3>Lesson times and breaks</h3>${cs ? '<p class="sub">Change any time, mark a period as a break and name it (for example TEA BREAK or LUNCH). Adding a period moves the later periods along. A lesson cannot run through a break.</p>' : '<p class="sub">Only people with the permission "Change lesson times and breaks" can edit these times.</p>'}<table><tr><th>#</th><th>Starts</th><th>Ends</th><th>Type</th><th>Break name</th><th></th></tr>${rows}</table>${cs ? `<div class="bar" style="align-items:center;gap:8px"><label>Days <input id="tt_days" value="${esc(cfg.days.join(', '))}" style="width:260px"></label><button class="g2" onclick="ttDays()">Save days</button><button class="g2" onclick="ttReset()">Reset to 8:00 to 5:00, hourly</button></div>` : ''}</div>`;
+}
+function ttForm(cfg) {
+  const f = TT.form; if (!f) return '';
+  if (f.kind == 'set') {
+    const s = f.id && cfg.sets.find((x) => x.id == f.id);
+    return `<div class="card sec"><h3>${s ? 'Rename timetable' : 'New class timetable'}</h3><div class="form" style="display:grid;gap:8px;max-width:620px"><label>Class<input id="tf_cls" placeholder="e.g. SWCD 26S" value="${esc(s ? s.cls : '')}"></label><label>Heading printed on the timetable<input id="tf_title" placeholder="e.g. SWCD 26S SOCIAL WORK MODULE I SEPTEMBER- NOVEMBER 2026" value="${esc(s ? s.title || '' : '')}"></label></div><div class="bar"><button onclick="ttSetSave()">Save</button><button class="g2" onclick="TT.form=null;render()">Cancel</button></div></div>`;
+  }
+  const st = ttCur(), P = cfg.periods; let max = 0;
+  for (let i = f.p; i < P.length && P[i].kind == 'lesson' && (i == f.p || !st.lessons.some((l) => l.day == f.day && l.p == i)) ; i++) max++;
+  const cur = f.id && st.lessons.find((l) => l.id == f.id); if (cur) max = Math.max(max, cur.span);
+  const span = cur ? cur.span : 1;
+  return `<div class="card sec"><h3>${cur ? 'Edit lesson' : 'Add lesson'}: ${esc(cfg.days[f.day])}, ${ttFmt(P[f.p].start)}</h3><div class="form" style="display:grid;gap:8px;max-width:620px"><label>Subject<input id="tf_sub" list="tt_dl_s" value="${esc(cur ? cur.subject : '')}"></label><label>Teacher<input id="tf_tch" list="tt_dl_t" value="${esc(cur ? cur.teacher || '' : '')}"></label><label>Room (optional)<input id="tf_room" value="${esc(cur ? cur.room || '' : '')}"></label><label>Length (periods)<select id="tf_span">${Array.from({ length: Math.max(1, max) }, (_, i) => `<option${i + 1 == span ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label></div><div class="bar"><button onclick="ttLessonSave()">Save lesson</button>${cur ? `<button class="x" onclick="ttLessonDel('${cur.id}')">Delete lesson</button>` : ''}<button class="g2" onclick="TT.form=null;render()">Cancel</button></div></div>`;
+}
+
+// ----- timetables (add, rename, delete) -----
+function ttSetForm(id) { TT.form = { kind: 'set', id: id || null }; render(); }
+function ttSetSave() {
+  const cls = ttVal('tf_cls'), title = ttVal('tf_title'), id = TT.form.id;
+  if (!cls) { toast('Enter the class name.'); return; }
+  return ttDo((c) => {
+    if (c.sets.some((s) => s.id != id && ttKey(s.cls) == ttKey(cls))) throw new Error('A timetable for that class already exists.');
+    if (id) { const s = c.sets.find((x) => x.id == id); s.cls = cls; s.title = title; } else { const s = { id: ttUid(), cls, title, lessons: [], load: [] }; c.sets.push(s); TT.sel = s.id; TT.view = 'class'; }
+    TT.form = null;
+  }, 'Saved');
+}
+function ttDelSet(id) { if (!ttAsk('Delete this class timetable?')) return; return ttDo((c) => { c.sets = c.sets.filter((s) => s.id != id); TT.sel = null; }, 'Timetable deleted'); }
+
+// ----- subjects, teachers and hours -----
+function ttLoadAdd() { return ttDo(() => { const s = ttCur(); s.load = s.load || []; s.load.push({ subject: 'New subject', teacher: '', hours: 2, block: 2 }); }); }
+function ttLoadDel(i) { return ttDo(() => { ttCur().load.splice(i, 1); }); }
+function ttLoadSet(i, k, v) {
+  return ttDo(() => { const r = ttCur().load[i]; r[k] = (k == 'hours' || k == 'block') ? Math.max(1, Math.min(k == 'hours' ? 40 : 6, Math.floor(+v || 1))) : String(v).trim().slice(0, 100); if (k == 'subject' && !r.subject) r.subject = 'Subject'; });
+}
+
+// ----- generator -----
+function ttOcc(cfg, skipId) {
+  const m = new Set();
+  cfg.sets.forEach((s) => s.lessons.forEach((l) => { if (!l.teacher || (s.id == skipId && !l.locked)) return; for (let i = l.p; i < l.p + l.span; i++) m.add(ttKey(l.teacher) + '|' + l.day + '|' + i); }));
+  return m;
+}
+function ttGenSet(cfg, st) {
+  const P = cfg.periods, n = P.length, nd = cfg.days.length;
+  st.lessons = st.lessons.filter((l) => l.locked);
+  const occ = ttOcc(cfg, st.id), cls = new Set(), dayLoad = Array(nd).fill(0), used = {};
+  st.lessons.forEach((l) => { dayLoad[l.day] += l.span; for (let i = l.p; i < l.p + l.span; i++) cls.add(l.day + '|' + i); (used[l.subject] = used[l.subject] || new Set()).add(l.day); });
+  const sess = []; let want = 0, placed = 0; const missed = {};
+  (st.load || []).forEach((r, ri) => {
+    const done = st.lessons.filter((l) => l.subject == r.subject).reduce((a, l) => a + l.span, 0);
+    let h = Math.max(0, Math.floor(+r.hours || 0) - done), b = Math.max(1, Math.min(6, Math.floor(+r.block || 2))); want += h;
+    while (h > 0) { const len = Math.min(b, h); sess.push({ r, len, ri }); h -= len; }
+  });
+  sess.sort((a, b) => b.len - a.len || a.ri - b.ri);
+  for (let q = 0; q < sess.length; q++) {
+    const s = sess[q], tk = ttKey(s.r.teacher);
+    for (let len = s.len; len >= 1; len--) {
+      let best = null;
+      for (let d = 0; d < nd; d++) for (let a = 0; a + len <= n; a++) {
+        let ok = true;
+        for (let i = a; i < a + len && ok; i++) if (P[i].kind != 'lesson' || cls.has(d + '|' + i) || (tk && occ.has(tk + '|' + d + '|' + i))) ok = false;
+        if (!ok) continue;
+        const score = ((used[s.r.subject] || new Set()).has(d) ? 1000 : 0) + dayLoad[d] * 10 + a * 0.01 + d * 0.001;
+        if (!best || score < best.score) best = { d, a, score };
+      }
+      if (best) {
+        st.lessons.push({ id: ttUid(), day: best.d, p: best.a, span: len, subject: s.r.subject, teacher: s.r.teacher || '', room: '', locked: false });
+        for (let i = best.a; i < best.a + len; i++) { cls.add(best.d + '|' + i); if (tk) occ.add(tk + '|' + best.d + '|' + i); }
+        dayLoad[best.d] += len; (used[s.r.subject] = used[s.r.subject] || new Set()).add(best.d); placed += len;
+        if (len < s.len) sess.push({ r: s.r, len: s.len - len, ri: s.ri });
+        break;
+      }
+      if (len == 1) missed[s.r.subject] = (missed[s.r.subject] || 0) + s.len;
+    }
+  }
+  return { want, placed, missed };
+}
+function ttGenerate(which) {
+  const cfg = ttCfg(), list = which == 'all' ? cfg.sets : cfg.sets.filter((s) => s.id == which);
+  if (!list.length) return;
+  if (!list.some((s) => (s.load || []).length)) { toast('Add the subjects, teachers and hours first.'); return; }
+  if (list.some((s) => s.lessons.some((l) => !l.locked)) && !ttAsk(which == 'all' ? 'Generate again for every class? Lessons that were not edited by hand will be replaced.' : 'Generate again? Lessons that were not edited by hand will be replaced.')) return;
+  let res = { want: 0, placed: 0, missed: {} };
+  return ttDo((c) => { (which == 'all' ? c.sets : c.sets.filter((s) => s.id == which)).forEach((s) => { const r = ttGenSet(c, s); res.want += r.want; res.placed += r.placed; Object.entries(r.missed).forEach(([k, v]) => { res.missed[s.cls + ': ' + k] = v; }); }); },
+    () => { const m = Object.entries(res.missed).map(([k, v]) => `${k} (${v}h)`); return `Placed ${res.placed} of ${res.want} hours.` + (m.length ? ' Could not fit: ' + m.join(', ') + '. Reduce hours, allow shorter blocks or add periods.' : ''); });
+}
+function ttClear(id, all) { if (!ttAsk(all ? 'Remove every lesson from this timetable?' : 'Remove the generated lessons? Lessons edited by hand stay.')) return; return ttDo((c) => { const s = c.sets.find((x) => x.id == id); s.lessons = all ? [] : s.lessons.filter((l) => l.locked); }, 'Cleared'); }
+
+// ----- editing one lesson -----
+function ttNew(day, p) { TT.form = { kind: 'lesson', id: null, day, p }; render(); }
+function ttEditLesson(id) { const l = ttCur().lessons.find((x) => x.id == id); if (l) { TT.form = { kind: 'lesson', id, day: l.day, p: l.p }; render(); } }
+function ttLessonSave() {
+  const f = TT.form, subject = ttVal('tf_sub'), teacher = ttVal('tf_tch'), room = ttVal('tf_room'), span = +ttVal('tf_span') || 1;
+  if (!subject) { toast('Enter the subject.'); return; }
+  return ttDo((c) => {
+    const st = c.sets.find((s) => s.id == ttCur().id);
+    for (let i = f.p; i < f.p + span; i++) {
+      if (!c.periods[i] || c.periods[i].kind != 'lesson') throw new Error('A lesson cannot run through a break.');
+      if (st.lessons.some((l) => l.id != f.id && l.day == f.day && i >= l.p && i < l.p + l.span)) throw new Error('Another lesson already uses that time.');
+      if (teacher) for (const s of c.sets) for (const l of s.lessons) if (!(s.id == st.id && l.id == f.id) && ttKey(l.teacher) == ttKey(teacher) && l.day == f.day && i >= l.p && i < l.p + l.span) throw new Error(`${teacher} already teaches ${s.cls} (${l.subject}) at ${ttFmt(c.periods[i].start)} on ${c.days[f.day]}.`);
+    }
+    const les = f.id ? st.lessons.find((l) => l.id == f.id) : null;
+    if (les) Object.assign(les, { subject, teacher, room, span, locked: true }); else st.lessons.push({ id: ttUid(), day: f.day, p: f.p, span, subject, teacher, room, locked: true });
+    TT.form = null;
+  }, 'Lesson saved');
+}
+function ttLessonDel(id) { return ttDo((c) => { const st = c.sets.find((s) => s.id == ttCur().id); st.lessons = st.lessons.filter((l) => l.id != id); TT.form = null; }, 'Lesson removed'); }
+
+// ----- lesson times, breaks and days -----
+function ttShift(c, idx, kind) {
+  // keeps lessons attached to the right periods when a period is added at idx or removed; returns how many lessons had to go
+  let gone = 0;
+  c.sets.forEach((s) => { s.lessons = s.lessons.filter((l) => { if (kind == 'ins') { if (l.p >= idx) l.p++; else if (l.p + l.span > idx) { if (c.periods[idx].kind == 'break') { gone++; return false; } l.span++; } } else { if (l.p > idx) l.p--; else if (l.p + l.span > idx) { if (l.span == 1) { gone++; return false; } l.span--; } } return true; }); });
+  return gone;
+}
+function ttPeriodAdd(i, kind) {
+  let gone = 0;
+  return ttDo((c) => {
+    if (c.periods.length >= 16) throw new Error('A timetable can have at most 16 periods.');
+    const prev = c.periods[i], dur = kind == 'break' ? 30 : 60, start = ttMin(prev.end);
+    if (ttMin(c.periods[c.periods.length - 1].end) + dur > 23 * 60 + 59) throw new Error('That would run past midnight. Shorten an earlier period first.');
+    c.periods.splice(i + 1, 0, { start: ttHm(start), end: ttHm(start + dur), kind, label: kind == 'break' ? 'BREAK' : '' });
+    for (let k = i + 2; k < c.periods.length; k++) { c.periods[k].start = ttHm(ttMin(c.periods[k].start) + dur); c.periods[k].end = ttHm(ttMin(c.periods[k].end) + dur); }
+    gone = ttShift(c, i + 1, 'ins');
+  }, () => (gone ? `${gone} lesson(s) that crossed the new break were removed.` : 'Period added. Adjust its times if needed.'));
+}
+function ttPeriodDel(i) {
+  if (!ttAsk('Remove this period? Lessons in it are removed.')) return;
+  let gone = 0;
+  return ttDo((c) => { if (c.periods.length <= 1) throw new Error('Keep at least one period.'); gone = ttShift(c, i, 'del'); c.periods.splice(i, 1); }, () => (gone ? `${gone} lesson(s) were removed.` : 'Period removed'));
+}
+function ttPeriodSet(i, k, v) {
+  let gone = 0;
+  return ttDo((c) => {
+    const p = c.periods[i];
+    if (k == 'kind') {
+      p.kind = v;
+      if (v == 'break') { if (!p.label) p.label = 'BREAK'; c.sets.forEach((s) => { const b = s.lessons.length; s.lessons = s.lessons.filter((l) => !(i >= l.p && i < l.p + l.span)); gone += b - s.lessons.length; }); }
+    } else if (k == 'label') p.label = String(v).trim().slice(0, 40);
+    else {
+      if (!/^\d\d:\d\d$/.test(v)) throw new Error('Enter a time.');
+      p[k] = v;
+      if (p.start >= p.end) throw new Error('A period must start before it ends.');
+      if (i > 0 && p.start < c.periods[i - 1].end) throw new Error('A period cannot start before the one above it ends.');
+      if (i < c.periods.length - 1 && p.end > c.periods[i + 1].start) throw new Error('A period cannot end after the next one starts. Change the next period first.');
+    }
+  }, () => (gone ? `${gone} lesson(s) in the new break were removed.` : 'Saved'));
+}
+function ttDays() {
+  const days = ttVal('tt_days').split(',').map((d) => d.trim().toUpperCase()).filter(Boolean).slice(0, 7);
+  if (!days.length) { toast('Enter at least one day, for example MON, TUE, WED.'); return; }
+  let gone = 0;
+  return ttDo((c) => { c.days = days; c.sets.forEach((s) => { const b = s.lessons.length; s.lessons = s.lessons.filter((l) => l.day < days.length); gone += b - s.lessons.length; }); }, () => (gone ? `Days saved. ${gone} lesson(s) on removed days were deleted.` : 'Days saved'));
+}
+function ttReset() {
+  if (!ttAsk('Reset to hourly lessons from 8:00 AM to 5:00 PM with no breaks? Lessons that no longer fit are removed.')) return;
+  return ttDo((c) => { const d = ttDefault(); c.periods = d.periods; c.sets.forEach((s) => { s.lessons = s.lessons.filter((l) => l.p + l.span <= d.periods.length); }); }, 'Times reset');
+}
+
+const _tb93 = table;
+table = function (k, m) { return k == 'timetable' ? ttPage() : _tb93(k, m); };
+
 // ===== Online applications and student sign-in (cloud mode) =====
 // Applicants apply from the sign-in screen with the institution code, get a reference number, and later use it to download the admission letter.
 // Staff approve or reject on the Online Admissions page. Admitted students sign in with their admission number and ID or birth certificate number.
