@@ -297,7 +297,7 @@ function cloudLoginUI(){nav.style.display='none';$('#mb').style.display='none';c
 M.innerHTML=`<div class="card" style="max-width:430px;margin:6vh auto"><h2>EduManage Cloud</h2><p class="sub">${reg?'Register your institution':pl?'Platform owner sign-in':'Sign in to your institution'}</p><div style="display:grid;gap:10px">${reg?`<input id="cn" placeholder="Institution name"><input id="ca" placeholder="Administrator name">`:''}${pl?'':`<input id="cc" placeholder="Institution code">`}<input id="ce" placeholder="Email" autocomplete="username"><input id="cp" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key=='Enter')${reg?'cloudRegister()':'cloudLogin()'}">${reg?`<select id="cl"><option value="starter">Starter, KES 5,000 per month</option><option value="standard">Standard, KES 15,000 per month</option><option value="premium">Premium, KES 40,000 per month</option><option value="lifetime">Lifetime, KES 100,000 once</option></select>`:''}<button onclick="${reg?'cloudRegister()':'cloudLogin()'}">${reg?'Create institution':'Sign in'}</button>${reg||pl?`<button class="g2" onclick="mode='cloud';render()">Back to sign in</button>`:`<button class="g2" onclick="mode='cloudreg';render()">Register a new institution</button><button class="g2" onclick="mode='cloudplat';render()">Platform owner</button>`}<button class="g2" onclick="mode='login';render()">Use this phone only (offline)</button></div><p class="sub" id="le" style="margin:10px 0 0"></p></div>`}
 const _lu=loginUI;loginUI=function(){if(ready&&['cloud','cloudreg','cloudplat'].includes(mode)){cloudLoginUI();return}_lu();if(ready)M.insertAdjacentHTML('beforeend','<p style="text-align:center"><button class="g2" onclick="mode=\'cloud\';render()">Sign in to the cloud instead</button></p>')};
 const SERVER_URL='https://portal.youthignite.co.ke';function srvSet(){cloud.url=(typeof window.EDU_SERVER=='string'&&window.EDU_SERVER)||SERVER_URL}
-async function cloudLogin(){try{srvSet();$('#le').textContent='Signing in...';const pl=mode=='cloudplat',b={email:$('#ce').value.trim(),password:$('#cp').value};const r=pl?await http('POST','/v1/platform/auth/login',b,true):await http('POST','/v1/auth/login',{...b,code:$('#cc').value.trim()},true);cloud.token=r.token;if(pl)await cloudEnterPlat();else await cloudEnter()}catch(e){const l=$('#le');if(l)l.textContent=e.message}}
+async function cloudLogin(){try{srvSet();$('#le').textContent='Signing in...';const pl=mode=='cloudplat',b={email:$('#ce').value.trim(),password:$('#cp').value};const r=pl?await http('POST','/v1/platform/auth/login',b,true):await http('POST','/v1/auth/login',{...b,code:$('#cc').value.trim()},true);cloud.token=r.token;cloud.mustChange=!pl&&!!r.mustChange;if(pl)await cloudEnterPlat();else await cloudEnter()}catch(e){const l=$('#le');if(l)l.textContent=e.message}}
 async function cloudRegister(){try{srvSet();const r=await http('POST','/v1/tenants',{name:$('#cn').value.trim(),code:$('#cc').value.trim(),adminName:$('#ca').value.trim(),adminEmail:$('#ce').value.trim(),password:$('#cp').value,plan:$('#cl').value},true);cloud.token=r.token;cloud.cb=r.mpesaCallbackUrl;await cloudEnter()}catch(e){const l=$('#le');if(l)l.textContent=e.message}}
 async function cloudEnter(){const me=await http('GET','/v1/me');cloud.me=me;cloud.perms=new Set(me.perms);cloud.code=me.tenant.code;
 blank();isCloud=true;isPlat=false;logged=true;role=cap(me.role);user=me.name;tid=null;T={name:me.tenant.name,plan:cap(me.subscription.plan_code),trialEnds:me.subscription.trial_ends};
@@ -360,7 +360,7 @@ MODS.splice(MODS.findIndex(m=>m[0]=='audit'),0,['grading','Grading & School',0,'
 {const A=MODS.find(m=>m[0]=='academics');A[1]='Curriculum';A[3]='Subjects, units and courses for each class or programme';A[2]=['code:Code','subject:Subject, unit or course','kind:Type:Subject|Unit|Course','dept:Department','cls:Class or programme','credits:Credits','teacher:Teacher'];MODS.find(m=>m[0]=='students')[2].splice(2,0,'gender:Gender:Male|Female');MODS.find(m=>m[0]=='exams')[2][3]='exam:Term | Assessment'}
 const TIERS=[['Excellent work. Keep it up.','An outstanding result. Congratulations.'],['Very good performance. Aim even higher.','A very good result. Keep up the effort.'],['Keeps up steady effort in class work and homework.','A pleasing result this term. Keep up the consistent effort.'],['Fair effort. More practice will help.','A fair result. Greater effort is needed next term.'],['Needs more support and daily revision.','Below expectation. Parents, please meet the class teacher.']];
 const mkB=r=>r.map(x=>({code:x[0],label:x[1],min:x[2],max:x[3],points:x[4],remark:TIERS[x[5]][0],hremark:TIERS[x[5]][1]}));
-const mkCdacc=()=>({id:'cdacc',name:'TVET (CDACC competency-based)',title:'CDACC COMPETENCY ASSESSMENT KEY',prefixes:'TVET,CDACC,CBET,Level,Artisan,Craft,Technician',weighted:false,competency:true,bands:[{code:'C',label:'Competent',min:50,max:100,points:1,remark:'',hremark:''},{code:'NYC',label:'Not Yet Competent',min:0,max:49,points:0,remark:'',hremark:''}]});
+const mkCdacc=()=>({id:'cdacc',name:'TVET (CDACC competency-based)',title:'CDACC COMPETENCY ASSESSMENT KEY',prefixes:'TVET,CDACC,CBET,Level,Artisan,Craft,Technician',weighted:false,competency:true,bands:[{code:'M',label:'Mastery',min:80,max:100,points:4,remark:'Competent',hremark:''},{code:'P',label:'Proficiency',min:65,max:79,points:3,remark:'Competent',hremark:''},{code:'C',label:'Competent',min:50,max:64,points:2,remark:'Competent',hremark:''},{code:'NYC',label:'Not Yet Competent',min:30,max:49,points:0,remark:'Not yet competent',hremark:''},{code:'NYC',label:'Not Yet Competent',min:0,max:29,points:0,remark:'Not yet competent',hremark:''}]});
 const mkPresets=()=>[
 {id:'cbc',name:'Primary and junior school (CBC)',title:'CBC GRADING SCALE',prefixes:'Grade,PP,Pre,Std,Standard,Class',weighted:false,bands:mkB([['EE1','Exceeding Expectations 1',90,100,4,0],['EE2','Exceeding Expectations 2',75,89,3.5,1],['ME1','Meeting Expectations 1',58,74,3,2],['ME2','Meeting Expectations 2',41,57,2.5,3],['AE1','Approaching Expectations 1',31,40,2,3],['AE2','Approaching Expectations 2',21,30,1.5,4],['BE1','Below Expectations 1',11,20,1,4],['BE2','Below Expectations 2',0,10,0.5,4]])},
 {id:'844',name:'Secondary school (8-4-4)',title:'SECONDARY GRADING SCALE',prefixes:'Form',weighted:false,bands:mkB([['A','Excellent',80,100,12,0],['A-','Excellent',75,79,11,0],['B+','Very good',70,74,10,1],['B','Very good',65,69,9,1],['B-','Good',60,64,8,2],['C+','Good',55,59,7,2],['C','Average',50,54,6,2],['C-','Average',45,49,5,3],['D+','Below average',40,44,4,3],['D','Below average',35,39,3,4],['D-','Poor',30,34,2,4],['E','Poor',0,29,1,4]])},
@@ -2177,6 +2177,107 @@ function acPeriodsUI() {
 const _tb9 = table;
 table = function (k, m) { return k == 'acct' ? acctUI() : _tb9(k, m); };
 
+// ===== Online applications and student sign-in (cloud mode) =====
+// Applicants apply from the sign-in screen with the institution code, get a reference number, and later use it to download the admission letter.
+// Staff approve or reject on the Online Admissions page. Admitted students sign in with their admission number and ID or birth certificate number.
+const APPQ = { i: null, ok: true }, APPV = { ref: '', letter: null, info: null };
+const apV = (id) => ((document.querySelector('#' + id) || {}).value || '').trim();
+const apErr = (m) => { const l = document.querySelector('#le'); if (l) l.textContent = m; };
+
+// ----- sign-in screen: student wording and the two applicant buttons -----
+const _cl94 = cloudLoginUI;
+cloudLoginUI = function () {
+  if (mode == 'cloudapply') { applyUI(); return; }
+  if (mode == 'cloudcheck') { checkUI(); return; }
+  _cl94();
+  if (mode == 'cloud') {
+    const e = document.querySelector('#ce'); if (e) e.placeholder = 'Email (staff) or admission number (students)';
+    const g = M.querySelector('div[style*="display:grid"]');
+    if (g) g.insertAdjacentHTML('afterbegin', '<p class="sub" style="margin:0">Students: sign in with your <b>admission number</b> and your <b>ID number or birth certificate number</b> as the password.</p>');
+    if (g) g.insertAdjacentHTML('beforeend', `<hr style="width:100%;border:0;border-top:1px solid #d6dde0"><button class="g2" onclick="mode='cloudapply';render()">Apply online</button><button class="g2" onclick="mode='cloudcheck';render()">Check my application / download admission letter</button>`);
+  }
+};
+const _lu94 = loginUI;
+loginUI = function () { if (ready && ['cloudapply', 'cloudcheck'].includes(mode)) { cloudLoginUI(); return; } _lu94(); };
+const _clg94 = cloudLogin;
+cloudLogin = async function () {
+  await _clg94();
+  if (isCloud && cloud.mustChange) { cloud.mustChange = false; cur = cloud.me && cloud.me.student && can('portal') ? 'portal' : can('settings') ? 'settings' : 'dashboard'; render(); toast('Welcome. For your safety, change your password now.'); }
+};
+
+function applyUI() {
+  nav.style.display = 'none'; $('#mb').style.display = 'none';
+  const f = (id, ph, extra = '') => `<input id="${id}" placeholder="${ph}" ${extra}>`;
+  M.innerHTML = `<div class="card" style="max-width:460px;margin:5vh auto"><h2>Apply online</h2><p class="sub">Fill in your details. You will get a reference number to check your application and download your admission letter when it is approved.</p><div style="display:grid;gap:10px">
+${f('ap_code', 'Institution code')}${f('ap_name', 'Full name')}${f('ap_prog', 'Programme or class you are applying for')}${f('ap_phone', 'Phone number', 'inputmode="tel"')}${f('ap_email', 'Email (optional, we send your reference here)', 'type="email"')}${f('ap_id', 'ID number (if you have one)')}${f('ap_bc', 'Birth certificate number (if you have one)')}
+<p class="sub" style="margin:0">Your ID number or birth certificate number becomes your password if you are admitted. Your admission number will be your username.</p>
+<button onclick="applySend()">Submit application</button><button class="g2" onclick="mode='cloud';render()">Back to sign in</button></div><p class="sub" id="le" style="margin:10px 0 0"></p></div>`;
+}
+async function applySend() {
+  try {
+    srvSet(); const b = { code: apV('ap_code').toLowerCase(), applicantName: apV('ap_name'), programme: apV('ap_prog'), phone: apV('ap_phone'), email: apV('ap_email'), idNo: apV('ap_id'), birthCert: apV('ap_bc') };
+    if (!b.code || !b.applicantName || !b.programme) { apErr('Enter the institution code, your name and the programme you are applying for.'); return; }
+    if (!b.idNo && !b.birthCert) { apErr('Enter your ID number or birth certificate number.'); return; }
+    apErr('Sending...'); const r = await http('POST', '/v1/public/apply', b, true);
+    APPV.ref = r.reference; APPV.code = b.code;
+    M.innerHTML = `<div class="card" style="max-width:460px;margin:6vh auto"><h2>Application received</h2><p class="sub">Keep this reference number. You need it to check your application and download your admission letter.</p><div style="font-size:26px;font-weight:700;letter-spacing:1px;text-align:center;padding:14px;border:2px dashed #0a2c36;border-radius:8px;margin:10px 0" id="ap_ref">${esc(r.reference)}</div><p class="sub" style="text-align:center">Institution code: <b>${esc(b.code)}</b></p><div style="display:grid;gap:10px"><button onclick="mode='cloudcheck';render()">Check my application</button><button class="g2" onclick="mode='cloud';render()">Back to sign in</button></div></div>`;
+  } catch (e) { apErr(e.message); }
+}
+
+function checkUI() {
+  nav.style.display = 'none'; $('#mb').style.display = 'none';
+  const i = APPV.info, letter = i && i.status == 'admitted' && i.letterHtml;
+  const res = !i ? '' : `<div class="card sec" style="margin:12px 0 0"><div><b>${esc(i.applicantName)}</b> · ${esc(i.programme || '')}</div><div class="sub">Reference ${esc(i.reference)} · Status: <b>${esc(i.status == 'admitted' ? 'Approved' : i.status == 'rejected' ? 'Not approved' : 'Pending review')}</b></div>
+${i.status == 'admitted' ? `<p>Congratulations. Your admission number is <b>${esc(i.admissionNo)}</b>. Sign in as a student with this number as the username and your ID or birth certificate number as the password.</p><div style="display:grid;gap:8px"><button onclick="apLetterPrint()">Print or save admission letter as PDF</button><button class="g2" onclick="apLetterSave()">Download letter (HTML file)</button></div>` : i.status == 'rejected' ? `<p>Your application was not approved.${i.reason ? ' Reason: ' + esc(i.reason) : ''} Contact the institution for more information.</p>` : '<p>Your application has not been decided yet. Check again later.</p>'}</div>`;
+  M.innerHTML = `<div class="card" style="max-width:460px;margin:6vh auto"><h2>Check my application</h2><p class="sub">Enter the institution code and the reference number you were given when you applied.</p><div style="display:grid;gap:10px"><input id="ck_code" placeholder="Institution code" value="${esc(APPV.code || '')}"><input id="ck_ref" placeholder="Reference number, for example APP-K7M2QX4TBN" value="${esc(APPV.ref || '')}" onkeydown="if(event.key=='Enter')checkSend()"><button onclick="checkSend()">Check</button><button class="g2" onclick="mode='cloud';render()">Back to sign in</button></div><p class="sub" id="le" style="margin:10px 0 0"></p>${res}</div>`;
+}
+async function checkSend() {
+  try {
+    srvSet(); APPV.code = apV('ck_code').toLowerCase(); APPV.ref = apV('ck_ref').toUpperCase().replace(/\s+/g, '');
+    if (!APPV.code || !APPV.ref) { apErr('Enter the institution code and your reference number.'); return; }
+    apErr('Checking...'); APPV.info = await http('POST', '/v1/public/applications/lookup', { code: APPV.code, reference: APPV.ref }, true); render();
+  } catch (e) { APPV.info = null; render(); apErr(e.message); }
+}
+const apLetterName = () => 'Admission-Letter-' + String(APPV.info.admissionNo || APPV.ref).replace(/[^A-Za-z0-9._-]+/g, '-');
+const apDoc = () => `<html><head><title>${esc(apLetterName())}</title></head><body>${APPV.info.letterHtml}</body></html>`;
+function apLetterPrint() { if (APPV.info && APPV.info.letterHtml) printHtmlDoc(apDoc()); }
+async function apLetterSave() {
+  if (!APPV.info || !APPV.info.letterHtml) return;
+  if (window.EDU && window.EDU.pdf) { try { const pdf = await window.EDU.pdf(APPV.info.letterHtml); await saveOut(apLetterName() + '.pdf', pdf, true, 'application/pdf'); return; } catch (e) {} }
+  await saveOut(apLetterName() + '.html', apDoc(), false, 'text/html');
+}
+
+// ----- staff: Online Admissions page shows the reference number, and approving asks for the details printed on the letter -----
+const _cld94 = cloudLoad;
+cloudLoad = async function () {
+  await _cld94.apply(this, arguments);
+  if (isCloud && cloud.perms.has('students.write')) {
+    try { const ap = await http('GET', '/v1/applications'); DB.admissions = ap.map((a) => ({ id: a.id, ref: a.reference || String(a.id).slice(0, 8), applicant: a.applicant_name, grade: a.grade, docs: [a.contact, a.email, a.id_no || a.birth_cert ? 'ID/birth cert on file' : 'no ID or birth cert'].filter(Boolean).join(' · '), status: cap(a.status) })); } catch (e) {}
+  }
+};
+const _ad94 = adm;
+adm = function (i, ok) { if (!isCloud) return _ad94(i, ok); APPQ.i = i; APPQ.ok = !!ok; render(); };
+const apNextNo = () => { let n = DB.students.length + 1; while (DB.students.some((s) => s.adm == 'ADM-' + String(n).padStart(3, '0'))) n++; return 'ADM-' + String(n).padStart(3, '0'); };
+const apForm = () => {
+  const a = APPQ.i != null && DB.admissions[APPQ.i]; if (!a) return '';
+  return `<div class="card sec" style="margin-bottom:12px"><h3>${APPQ.ok ? 'Approve' : 'Reject'} ${esc(a.applicant)} (${esc(a.ref)})</h3>${APPQ.ok
+    ? `<div class="form" style="display:grid;gap:8px;max-width:520px"><label>Admission number<input id="apf_no" value="${esc(apNextNo())}"></label><label>Class or programme<input id="apf_cls" value="${esc(a.grade)}"></label><label>Reporting date (shown on the letter)<input id="apf_date" placeholder="e.g. 6 January 2027"></label><label>Note on the letter (optional)<input id="apf_note"></label><p class="sub">The admission letter is made automatically. If an ID or birth certificate number is on file, the student can sign in with the admission number and that number.</p></div>`
+    : `<div class="form" style="display:grid;gap:8px;max-width:520px"><label>Reason (the applicant will see it)<input id="apf_reason"></label></div>`}
+<div class="bar"><button onclick="apDo()">${APPQ.ok ? 'Approve and make letter' : 'Reject application'}</button><button class="g2" onclick="APPQ.i=null;render()">Cancel</button></div></div>`;
+};
+async function apDo() {
+  const a = DB.admissions[APPQ.i]; if (!a) return;
+  if (APPQ.ok) {
+    const b = { admissionNo: apV('apf_no'), className: apV('apf_cls'), reportingDate: apV('apf_date'), note: apV('apf_note') };
+    if (!b.admissionNo || !b.className) { toast('Enter the admission number and the class.'); return; }
+    let r; await act(async () => { r = await http('POST', '/v1/applications/' + a.id + '/admit', b); APPQ.i = null; },
+      null);
+    if (r) toast(r.account ? `Approved as ${b.admissionNo}. Student login: username ${b.admissionNo}, password = their ${r.account.password}. Reference ${r.reference}.` : `Approved as ${b.admissionNo}. No ID or birth certificate number on file, so no student login was made.`);
+  } else { await act(async () => { await http('POST', '/v1/applications/' + a.id + '/reject', { reason: apV('apf_reason') }); APPQ.i = null; }, 'Application rejected'); }
+}
+const _tb94 = table;
+table = function (k, m) { return isCloud && k == 'admissions' ? apForm() + _tb94(k, m) : _tb94(k, m); };
+
 // ===== College and university transcript: course units, credit hours, grade points, GPA and CGPA =====
 // Primary and secondary report cards and school transcripts are left exactly as they were. Only students whose grading scale
 // is marked "Weighted GPA by credits" (the university and college scale) get this layout.
@@ -2470,20 +2571,19 @@ platUI = function () {
 };
 
 // ===== TVET CDACC competency-based assessment =====
-// A scale marked "Competency-based" reports each unit of competency as Competent (C) or Not Yet Competent (NYC) instead of grades and points.
-// A unit is Competent only when every assessment recorded for it (for example written, practical, portfolio) meets the pass mark.
-// The pass mark is the lowest mark of the Competent band in Grading & School (50 by default). Other scales keep their own report cards.
+// A scale marked "Competency-based" grades each unit of competency from its average mark as Mastery (80-100), Proficiency (65-79),
+// Competent (50-64) or Not Yet Competent (0-49). Mastery, Proficiency and Competent all count as competent.
+// The bands are editable in Grading & School. Other scales keep their own report cards.
 const isCompetency = (sc) => !!(sc && sc.competency);
 const cdPass = (sc) => { const c = sc.bands.filter((b) => Number(b.points) > 0); return c.length ? Math.min(...c.map((b) => Number(b.min))) : 50; };
-const cdUnitOk = (sc, x) => { const v = Object.values(x.as).map(Number).filter((n) => !isNaN(n)); return v.length > 0 && v.every((n) => n >= cdPass(sc)); };
-const cdLabel = (ok) => ok ? 'Competent' : 'Not Yet Competent';
-const cdCode = (ok) => ok ? 'C' : 'NYC';
-function gdAddCdacc() { if (!gdraft) gdInit(); if (gdraft.some((sc) => sc.competency)) { toast('A competency-based scale is already listed. Edit it below.'); return; } if (gdraft.length >= 12) { toast('You can have up to 12 scales.'); return; } gdraft.push(mkCdacc()); render(); toast('TVET CDACC scale added. Press Save changes.'); }
-function cdKey(sc) { const pm = cdPass(sc); return `<div class="cap">${esc(sc.title || 'CDACC COMPETENCY ASSESSMENT KEY')}</div><table class="g"><tr><th>RESULT</th><th>MEANING</th></tr><tr><td>C</td><td>Competent: every assessment for the unit is ${pm}% or above</td></tr><tr class="tot"><td>NYC</td><td>Not Yet Competent: at least one assessment is below ${pm}%. The learner is reassessed.</td></tr></table>`; }
+const cdG = (sc, x) => { const a = Number(x.avg); return x.avg == null || isNaN(a) ? { code: '–', label: '', points: 0 } : band(sc, a); };
+const cdUnitOk = (sc, x) => cdG(sc, x).points > 0;
+function gdAddCdacc() { if (!gdraft) gdInit(); const ex = gdraft.find((sc) => sc.competency); if (ex) { ex.bands = mkCdacc().bands; ex.title = ex.title || mkCdacc().title; render(); toast('TVET CDACC grades reset to Mastery, Proficiency, Competent and Not Yet Competent. Press Save changes.'); return; } if (gdraft.length >= 12) { toast('You can have up to 12 scales.'); return; } gdraft.push(mkCdacc()); render(); toast('TVET CDACC scale added. Press Save changes.'); }
+function cdKey(sc) { return `<div class="cap">${esc(sc.title || 'CDACC COMPETENCY ASSESSMENT KEY')}</div><table class="g"><tr><th>MARKS (%)</th><th>GRADE</th><th>RESULT</th></tr>${sc.bands.slice().sort((a, b) => b.min - a.min).map((b) => `<tr><td>${b.min} – ${b.max}</td><td>${esc(b.label)}</td><td>${Number(b.points) > 0 ? 'Competent' : 'Not Yet Competent'}</td></tr>`).join('')}</table><div class="note2">A unit is graded from the average of its assessments.</div>`; }
 // Latest result for each unit, so a successful reassessment replaces an earlier Not Yet Competent
 function cdSummary(adm) {
   const s = DB.students.find((x) => x.adm == adm), sc = sch(s.cls), last = new Map(), periods = termsOf(adm).map((t) => {
-    const d = termData(adm, t), units = d.done.map((x) => { const u = DB.academics.find((a) => String(a.subject).toLowerCase() == x.name.toLowerCase()) || {}, ok = cdUnitOk(sc, x); last.set(x.name.toLowerCase(), { name: x.name, ok }); return { code: u.code || '', name: x.name, avg: x.avg, ok, as: x.as }; });
+    const d = termData(adm, t), units = d.done.map((x) => { const u = DB.academics.find((a) => String(a.subject).toLowerCase() == x.name.toLowerCase()) || {}, ok = cdUnitOk(sc, x); last.set(x.name.toLowerCase(), { name: x.name, ok }); return { code: u.code || '', name: x.name, avg: x.avg, ok, g: cdG(sc, x), as: x.as }; });
     return { term: t, units, d };
   });
   const fin = [...last.values()], comp = fin.filter((x) => x.ok).length;
@@ -2494,11 +2594,11 @@ reportHtml = function (adm, term) {
   const s0 = DB.students.find((x) => x.adm == adm); if (!s0 || !isCompetency(sch(s0.cls))) return _rh98(adm, term);
   const all = termsOf(adm); if (!all.length) return null; term = all.includes(term) ? term : all[all.length - 1];
   const sc = sch(s0.cls), d = termData(adm, term), asses = []; d.subs.forEach((x) => Object.keys(x.as).forEach((a) => { if (!asses.includes(a)) asses.push(a); }));
-  const cols = asses.slice(0, 4), rows = d.done.map((x) => ({ x, ok: cdUnitOk(sc, x) })), comp = rows.filter((r) => r.ok).length, nyc = rows.length - comp, yr = /(\d{4})/.exec(term), tn = /term\s*(\d)/i.exec(term), rd = (v) => v == null ? '–' : Math.round(v);
+  const cols = asses.slice(0, 4), rows = d.done.map((x) => ({ x, ok: cdUnitOk(sc, x), g: cdG(sc, x) })), comp = rows.filter((r) => r.ok).length, nyc = rows.length - comp, yr = /(\d{4})/.exec(term), tn = /term\s*(\d)/i.exec(term), rd = (v) => v == null ? '–' : Math.round(v);
   const u = (x) => DB.academics.find((a) => String(a.subject).toLowerCase() == x.name.toLowerCase()) || {};
   const p = DB.school[0] || {}, outcome = !rows.length ? '–' : nyc ? 'NOT YET COMPETENT in ' + nyc + ' unit' + (nyc > 1 ? 's' : '') : 'COMPETENT in all units assessed';
   return letterhead() + `<table class="info"><tr><td style="width:42%"><b>NAME:</b> ${esc(s0.name.toUpperCase())}</td><td style="width:30%"><b>Reg No:</b> ${esc(s0.adm)}</td><td><b>Programme / level:</b> ${esc(s0.cls)}</td></tr><tr><td><b>Gender:</b> ${esc(s0.gender || '')}</td><td colspan="2"><b>Period:</b> ${esc(term)}</td></tr></table>
-<h3 class="t">COMPETENCY ASSESSMENT REPORT${yr ? ' — ' + yr[1] : ''}</h3><table class="g"><tr><th>UNIT OF COMPETENCY</th>${cols.map((a) => `<th class="c">${esc(a.toUpperCase())}</th>`).join('')}<th class="c">AVERAGE</th><th class="c">RESULT</th></tr>${rows.map((r) => `<tr><td>${esc(r.x.name.toUpperCase())}${u(r.x).code ? ` <span style="color:#666">(${esc(u(r.x).code)})</span>` : ''}</td>${cols.map((a) => `<td class="c">${rd(r.x.as[a])}</td>`).join('')}<td class="c">${rd(r.x.avg)}</td><td class="c"><b>${cdCode(r.ok)}</b> ${cdLabel(r.ok)}</td></tr>`).join('')}<tr class="tot"><td colspan="${cols.length + 2}">UNITS ASSESSED: ${rows.length}  |  COMPETENT: ${comp}  |  NOT YET COMPETENT: ${nyc}</td><td class="c">${esc(outcome)}</td></tr></table>
+<h3 class="t">COMPETENCY ASSESSMENT REPORT${yr ? ' — ' + yr[1] : ''}</h3><table class="g"><tr><th>UNIT OF COMPETENCY</th>${cols.map((a) => `<th class="c">${esc(a.toUpperCase())}</th>`).join('')}<th class="c">AVERAGE</th><th class="c">RESULT</th></tr>${rows.map((r) => `<tr><td>${esc(r.x.name.toUpperCase())}${u(r.x).code ? ` <span style="color:#666">(${esc(u(r.x).code)})</span>` : ''}</td>${cols.map((a) => `<td class="c">${rd(r.x.as[a])}</td>`).join('')}<td class="c">${rd(r.x.avg)}</td><td class="c"><b>${esc(r.g.code)}</b> ${esc(r.g.label)}</td></tr>`).join('')}<tr class="tot"><td colspan="${cols.length + 2}">UNITS ASSESSED: ${rows.length}  |  COMPETENT: ${comp}  |  NOT YET COMPETENT: ${nyc}</td><td class="c">${esc(outcome)}</td></tr></table>
 <div class="rm"><div><b>Assessor:</b><br>Name: ______________________<div class="sg">Signature &nbsp; Date: ___________</div></div><div><b>Head of Department / Verifier:</b><br>Name: ______________________<div class="sg">Signature &nbsp; Date: ___________</div></div></div>${cdKey(sc)}${foot(adm, true)}`;
 };
 const _th98 = transcriptHtml;
@@ -2507,7 +2607,7 @@ transcriptHtml = function (adm) {
   const c = cdSummary(adm); if (!c.periods.length) return null;
   const s = c.s, p = DB.school[0] || {}, dept = [...new Set(curr(s.cls).map((a) => a.dept).filter(Boolean))].join(', ');
   const dd = DB.departments && DB.departments.find((d) => dept && d.name == dept.split(', ')[0]), hod = dd && typeof dd.hod == 'string' && !/^[0-9a-f-]{30,}$/i.test(dd.hod) ? dd.hod : '';
-  const blocks = c.periods.map((q) => { const ok = q.units.filter((x) => x.ok).length; return `<div class="per">${esc(q.term)}</div><table class="g"><tr><th style="width:12%">UNIT CODE</th><th>UNIT OF COMPETENCY</th><th class="c">MARK</th><th class="c">RESULT</th></tr>${q.units.map((x) => `<tr><td>${esc(x.code || '—')}</td><td>${esc(x.name)}</td><td class="c">${Math.round(x.avg)}</td><td class="c"><b>${cdCode(x.ok)}</b> ${cdLabel(x.ok)}</td></tr>`).join('')}<tr class="tot"><td colspan="2">UNITS: ${q.units.length}  |  COMPETENT: ${ok}  |  NOT YET COMPETENT: ${q.units.length - ok}</td><td class="c" colspan="2">${ok == q.units.length ? 'COMPETENT' : 'NOT YET COMPETENT'}</td></tr></table>`; }).join('');
+  const blocks = c.periods.map((q) => { const ok = q.units.filter((x) => x.ok).length; return `<div class="per">${esc(q.term)}</div><table class="g"><tr><th style="width:12%">UNIT CODE</th><th>UNIT OF COMPETENCY</th><th class="c">MARK</th><th class="c">RESULT</th></tr>${q.units.map((x) => `<tr><td>${esc(x.code || '—')}</td><td>${esc(x.name)}</td><td class="c">${Math.round(x.avg)}</td><td class="c"><b>${esc(x.g.code)}</b> ${esc(x.g.label)}</td></tr>`).join('')}<tr class="tot"><td colspan="2">UNITS: ${q.units.length}  |  COMPETENT: ${ok}  |  NOT YET COMPETENT: ${q.units.length - ok}</td><td class="c" colspan="2">${ok == q.units.length ? 'COMPETENT' : 'NOT YET COMPETENT'}</td></tr></table>`; }).join('');
   const head = letterhead().replace(/<div class="ph">.*?<\/div>/, '');
   return `<div class="tx">${head}<h1>OFFICIAL ACADEMIC TRANSCRIPT</h1><div class="sub2">${esc(p.name || (T && T.name) || '')} — Competency-based assessment (TVET CDACC)</div>
 <table class="info"><tr><td style="width:50%"><b>Name:</b> ${esc(s.name.toUpperCase())}</td><td><b>Registration no:</b> ${esc(s.adm)}</td></tr><tr><td><b>Programme / level:</b> ${esc(s.cls)}</td><td><b>Department:</b> ${esc(dept || '—')}</td></tr><tr><td><b>Gender:</b> ${esc(s.gender || '')}</td><td><b>Date issued:</b> ${new Date().toDateString()}</td></tr></table>
@@ -2528,6 +2628,9 @@ async function pwChange() {
 const pwCard = () => `<div class="card" style="margin-top:14px"><h3>Change my password</h3><p class="sub">Use at least 10 characters. If you were emailed a temporary password, change it now.</p><div class="form" style="border:0;padding:0"><div class="fg"><label>Current password<input id="pw_c" type="password" autocomplete="current-password"></label><label>New password<input id="pw_n" type="password" autocomplete="new-password"></label><label>Repeat new password<input id="pw_r" type="password" autocomplete="new-password"></label></div></div><div class="bar"><button onclick="pwChange()">Change password</button></div></div>`;
 const _cs99 = cloudSettings;
 cloudSettings = function () { return _cs99() + pwCard(); };
+// Students cannot open Settings, so the student portal carries the card too (their first password is their ID or birth certificate number)
+const _po99 = portal;
+portal = function () { return _po99() + (isCloud && cloud.me && cloud.me.student ? pwCard() : ''); };
 
 initDB();
 function render(keep){if(!logged){loginUI();return}persist();if(isPlat){buildNav();M.innerHTML=platUI();return}const m=MODS.find(x=>x[0]==cur)||MODS[0];buildNav();
