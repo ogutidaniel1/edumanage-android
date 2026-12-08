@@ -2512,7 +2512,7 @@ const _cld94 = cloudLoad;
 cloudLoad = async function () {
   await _cld94.apply(this, arguments);
   if (isCloud && cloud.perms.has('students.write')) {
-    try { const ap = await http('GET', '/v1/applications'); DB.admissions = ap.map((a) => ({ id: a.id, ref: a.reference || String(a.id).slice(0, 8), applicant: a.applicant_name, grade: a.grade, docs: [a.contact, a.email, a.id_no || a.birth_cert ? 'ID/birth cert on file' : 'no ID or birth cert'].filter(Boolean).join(' · '), status: cap(a.status) })); } catch (e) {}
+    try { const ap = await http('GET', '/v1/applications'); DB.admissions = ap.map((a) => ({ id: a.id, ref: a.reference || String(a.id).slice(0, 8), applicant: a.applicant_name, grade: a.grade, docs: [a.contact, a.email, a.id_no || a.birth_cert ? 'ID/birth cert on file' : 'no ID or birth cert'].filter(Boolean).join(' · '), status: cap(a.status), details: a.details || null })); } catch (e) {}
   }
 };
 const _ad94 = adm;
@@ -2535,8 +2535,14 @@ async function apDo() {
     if (r) toast(r.account ? `Approved as ${b.admissionNo}. Student login: username ${b.admissionNo}, password = their ${r.account.password}. Reference ${r.reference}.` : `Approved as ${b.admissionNo}. No ID or birth certificate number on file, so no student login was made.`);
   } else { await act(async () => { await http('POST', '/v1/applications/' + a.id + '/reject', { reason: apV('apf_reason') }); APPQ.i = null; }, 'Application rejected'); }
 }
+// the answers an applicant gave on the school's own website form (personal details, next of kin, results, course, fees)
+const apDetails = () => {
+  const list = DB.admissions.filter((a) => a.details);
+  if (!list.length) return '';
+  return `<div class="card"><h3>Application forms from the school website</h3><p class="sub">Open an applicant to read everything they filled in.</p>${list.map((a) => `<details style="margin:6px 0"><summary><b>${esc(a.applicant)}</b> · ${esc(a.ref)} · ${esc(a.grade)} · ${esc(a.status)}</summary><table style="margin-top:6px">${Object.entries(a.details).map(([k, v]) => `<tr><td style="width:40%;color:#555">${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table></details>`).join('')}</div>`;
+};
 const _tb94 = table;
-table = function (k, m) { return isCloud && k == 'admissions' ? apForm() + _tb94(k, m) : _tb94(k, m); };
+table = function (k, m) { return isCloud && k == 'admissions' ? apForm() + _tb94(k, m) + apDetails() : _tb94(k, m); };
 
 // ===== College and university transcript: course units, credit hours, grade points, GPA and CGPA =====
 // Primary and secondary report cards and school transcripts are left exactly as they were. Only students whose grading scale
