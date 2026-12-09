@@ -3372,6 +3372,116 @@ const syKeepMine = (id) => syDecide(id, true), syKeepTheirs = (id) => syDecide(i
 async function syLock(entity, id) { try { await _http98('POST', '/v1/sync/locks', { entity, id, device: syDevice() }); return { ok: true }; } catch (e) { return { ok: false, by: e.body && e.body.by, message: e.message }; } }
 const syUnlock = (entity, id) => _http98('DELETE', '/v1/sync/locks?entity=' + encodeURIComponent(entity) + '&id=' + encodeURIComponent(id)).catch(() => { });
 
+// ===== Approvals: one inbox for every approval, and the Super Admin's workflow designer =====
+MODS.splice(MODS.findIndex((m) => m[0] == 'audit'), 0, ['approvals', 'Approvals', 0, 'Your approval inbox, your requests, delegation and workflow settings']);
+groups.approvals = 'Approvals and workflows';
+NEWMOD.approvals = ['leave.apply', 'req.create', 'hr.view', 'workflow.manage'];
+PERMCAT['workflow.manage'] = 'Configure approval workflows, approvers, limits and escalation';
+const WFP = { budget: 'Budget', procurement: 'Procurement', leave: 'Staff leave', requisition: 'Financial requisition', clearance: 'Student clearance', recruitment: 'Recruitment', asset_disposal: 'Asset disposal' };
+const WF = { view: 'inbox', list: [], defs: null, cur: null, dels: [], sum: null, msg: '', edit: null, busy: false, user: null, loading: false };
+const wfCan = () => isCloud && cloud.perms.has('workflow.manage');
+const wfWhen = (t) => String(t || '').slice(0, 16).replace('T', ' ');
+const wfStat = (s) => `<span class="pill ${s == 'approved' ? '' : s == 'pending' ? 'b' : 'b'}" style="${s == 'rejected' ? 'background:#fde7e7;color:#b3261e' : s == 'approved' ? 'background:#e3f4e8;color:#1b7a3a' : ''}">${esc(cap(s))}</span>`;
+async function wfLoad() {
+  if (!isCloud) return;
+  try {
+    if (!WF.defs) WF.defs = await http('GET', '/v1/workflow/definitions');
+    WF.sum = await http('GET', '/v1/workflow/summary');
+    if (WF.view == 'inbox' || WF.view == 'mine' || WF.view == 'all') WF.list = await http('GET', '/v1/workflow/requests?scope=' + WF.view);
+    if (WF.view == 'delegate') WF.dels = await http('GET', '/v1/workflow/delegations');
+    if (WF.cur) WF.cur = await http('GET', '/v1/workflow/requests/' + WF.cur.id);
+  } catch (e) { WF.msg = e.message; }
+  render();
+}
+function wfGo(v) { WF.view = v; WF.cur = null; WF.edit = null; WF.msg = ''; wfLoad(); render(); }
+async function wfOpen(id) { try { WF.cur = await http('GET', '/v1/workflow/requests/' + id); WF.msg = ''; } catch (e) { WF.msg = e.message; } render(); }
+async function wfAct(action) {
+  const reason = (($('#wf_reason') || {}).value || '').trim(), pick = (($('#wf_pick') || {}).value || '');
+  const why = [pick && pick != 'Other' ? pick : '', reason].filter(Boolean).join(': ');
+  try { WF.cur = await http('POST', `/v1/workflow/requests/${WF.cur.id}/act`, { action, reason: why }); WF.msg = action == 'approve' ? 'Approved.' : 'Rejected.'; toast(WF.msg); wfLoad(); } catch (e) { WF.msg = e.message; render(); }
+}
+async function wfWithdraw() { try { WF.cur = await http('POST', `/v1/workflow/requests/${WF.cur.id}/cancel`, {}); WF.msg = 'Withdrawn.'; wfLoad(); } catch (e) { WF.msg = e.message; render(); } }
+async function wfSubmit() {
+  const v = (id) => (($('#' + id) || {}).value || '').trim();
+  try { WF.cur = await http('POST', '/v1/workflow/requests', { process: v('wf_p'), title: v('wf_t'), details: v('wf_d'), amount: v('wf_a') || undefined }); WF.view = 'mine'; WF.msg = 'Sent for approval as ' + WF.cur.ref + '.'; toast(WF.msg); wfLoad(); } catch (e) { WF.msg = e.message; render(); }
+}
+function wfDetail() {
+  const r = WF.cur, steps = (r.steps || []).map((s, i) => `<span class="pill ${s.current ? '' : 'b'}" style="${s.current ? 'background:#fff3cd;color:#8a6d00' : s.done ? 'background:#e3f4e8;color:#1b7a3a' : ''}">${i + 1}. ${esc(s.name)}</span>`).join(' → ') || '<span class="sub">No approval step applied</span>';
+  const hist = (r.history || []).map((h) => `<tr><td>${esc(wfWhen(h.at))}</td><td>${esc(h.by || 'System')}${h.onBehalfOf ? ' <span class="sub">(for another approver)</span>' : ''}</td><td>${esc({ submitted: 'Submitted', approved: 'Approved', rejected: 'Rejected', escalated: 'Escalated', cancelled: 'Withdrawn', auto_approved: 'Approved automatically' }[h.action] || h.action)}${h.step ? ' · ' + esc(h.step) : ''}</td><td>${esc(h.reason || '')}</td></tr>`).join('');
+  const act = r.canAct ? `<div class="card" style="margin-top:12px"><h3>Your decision</h3><div class="fg"><label>Reason (required to reject)<select id="wf_pick"><option value="">Choose a reason</option>${(r.reasons || []).map((x) => `<option>${esc(x)}</option>`).join('')}</select></label><label>Note<input id="wf_reason" placeholder="Optional note"></label></div><div class="bar"><button onclick="wfAct('approve')">Approve</button><button class="g2" style="color:#b3261e" onclick="wfAct('reject')">Reject</button></div></div>` : '';
+  const mine = r.mine && r.status == 'pending' ? `<div class="bar"><button class="g2" onclick="wfWithdraw()">Withdraw this request</button></div>` : '';
+  return `<div class="bar"><button class="g2" onclick="WF.cur=null;wfLoad()">Back</button></div><div class="card"><h3>${esc(r.title)} ${wfStat(r.status)}</h3><p class="sub">${esc(r.ref)} · ${esc(WFP[r.process] || r.process)} · raised by ${esc(r.requestedByName || '')} on ${esc(wfWhen(r.createdAt))}${r.amountCents ? ' · ' + KES(r.amountCents / 100) : ''}</p>
+${r.details ? `<p>${esc(r.details)}</p>` : ''}<p>${steps}</p>${r.status == 'pending' ? `<p class="sub">Waiting for: <b>${esc((r.approvers || []).join(', ') || r.stepName || '')}</b>${r.escalated ? ' · <b style="color:#b3261e">escalated</b>' : ''}</p>` : ''}</div>${act}${mine}
+<div class="card tw" style="margin-top:12px"><h3>History</h3><table><tr><th>When</th><th>Who</th><th>What</th><th>Reason</th></tr>${hist}</table></div>`;
+}
+function wfTable(rows, empty) {
+  return `<div class="card tw"><table><tr><th>Ref</th><th>Request</th><th>Process</th><th>Amount</th><th>From</th><th>Status</th><th></th></tr>${rows.map((r) => `<tr><td>${esc(r.ref)}</td><td>${esc(r.title)}</td><td>${esc(WFP[r.process] || r.process)}</td><td>${r.amountCents ? KES(r.amountCents / 100) : ''}</td><td>${esc(r.requestedByName || '')}</td><td>${wfStat(r.status)}${r.status == 'pending' ? ' <span class="sub">' + esc(r.stepName || '') + (r.escalated ? ' · escalated' : '') + '</span>' : ''}</td><td><button class="g2" onclick="wfOpen('${r.id}')">${r.canAct ? 'Review' : 'Open'}</button></td></tr>`).join('') || `<tr><td colspan="7" class="sub">${esc(empty)}</td></tr>`}</table></div>`;
+}
+function wfNew() {
+  const on = (WF.defs?.definitions || []).filter((d) => d.enabled);
+  return `<div class="card"><h3>New approval request</h3><p class="sub">The request goes to the first approver for the process you choose and follows the steps your institution has set.</p>${on.length ? `<div class="fg"><label>Process<select id="wf_p">${on.map((d) => `<option value="${esc(d.process)}">${esc(d.name)}</option>`).join('')}</select></label><label>Title<input id="wf_t" maxlength="160"></label><label>Amount (KES, if any)<input id="wf_a" inputmode="decimal"></label></div><label style="display:block;margin-top:8px">Details<textarea id="wf_d" rows="3" style="width:100%"></textarea></label><div class="bar"><button onclick="wfSubmit()">Send for approval</button></div>` : '<p class="sub">No approval process is switched on yet. Ask the Super Admin to switch one on under Workflow settings.</p>'}</div>`;
+}
+function wfDelegate() {
+  const users = (WF.defs?.users || []).filter((u) => u.id != cloud.me.id), today = new Date().toISOString().slice(0, 10);
+  return `<div class="card"><h3>Delegate my approvals</h3><p class="sub">While you are away, the person you choose can approve the steps that are waiting for you. Everything they do is recorded as done on your behalf.</p>
+<div class="fg"><label>Delegate to<select id="wd_to">${users.map((u) => `<option value="${esc(u.id)}">${esc(u.full_name)}</option>`).join('')}</select></label><label>From<input id="wd_s" type="date" value="${today}"></label><label>Until<input id="wd_e" type="date"></label><label>Only for<select id="wd_p"><option value="">All processes</option>${Object.entries(WFP).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label></div><div class="bar"><button onclick="wfDelSave()">Delegate</button></div></div>
+<div class="card tw" style="margin-top:12px"><table><tr><th>From</th><th>To</th><th>Process</th><th>Dates</th><th></th></tr>${WF.dels.map((d) => `<tr><td>${esc(d.from_name)}</td><td>${esc(d.to_name)}</td><td>${esc(d.process ? WFP[d.process] : 'All')}</td><td>${esc(d.starts)} to ${esc(d.ends)}</td><td><button class="g2" onclick="wfDelEnd('${d.id}')">End</button></td></tr>`).join('') || '<tr><td colspan="5" class="sub">No active delegations.</td></tr>'}</table></div>`;
+}
+async function wfDelSave() { const v = (id) => ($('#' + id) || {}).value; try { await http('POST', '/v1/workflow/delegations', { toUser: v('wd_to'), starts: v('wd_s'), ends: v('wd_e'), process: v('wd_p') || undefined }); WF.msg = 'Delegation saved.'; toast(WF.msg); wfLoad(); } catch (e) { WF.msg = e.message; render(); } }
+async function wfDelEnd(id) { try { await http('DELETE', '/v1/workflow/delegations/' + id); wfLoad(); } catch (e) { WF.msg = e.message; render(); } }
+// ----- designer -----
+function wfEditOpen(p) { const d = WF.defs.definitions.find((x) => x.process == p); WF.edit = JSON.parse(JSON.stringify(d)); render(); }
+function wfEditRead() {
+  const e = WF.edit, v = (id) => ($('#' + id) || {}).value;
+  e.enabled = !!($('#wfe_on') || {}).checked; e.reasons = String(v('wfe_reasons') || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  e.steps = e.steps.map((s, i) => { const t = v('wfs_t' + i) || s.approver.type; return { name: v('wfs_n' + i) || s.name, approver: { type: t, value: t == 'hod' ? null : v('wfs_v' + i) || null }, minCents: Math.round(Number(v('wfs_m' + i) || 0) * 100), escalateAfterHours: v('wfs_h' + i) ? +v('wfs_h' + i) : null, escalateTo: v('wfs_x' + i) || null }; });
+}
+function wfStepAdd() { wfEditRead(); WF.edit.steps.push({ name: 'New step', approver: { type: 'role', value: 'principal' }, minCents: 0, escalateAfterHours: 72, escalateTo: 'admin' }); render(); }
+function wfStepDel(i) { wfEditRead(); WF.edit.steps.splice(i, 1); render(); }
+function wfStepMove(i, d) { wfEditRead(); const s = WF.edit.steps, j = i + d; if (j < 0 || j >= s.length) return; [s[i], s[j]] = [s[j], s[i]]; render(); }
+function wfStepType() { wfEditRead(); WF.edit.steps.forEach((s) => { if (s.approver.type == 'role' && !WF.defs.roles.includes(s.approver.value)) s.approver.value = WF.defs.roles[0]; if (s.approver.type == 'user' && !WF.defs.users.some((u) => u.id == s.approver.value)) s.approver.value = WF.defs.users[0] && WF.defs.users[0].id; }); render(); }
+async function wfEditSave() {
+  wfEditRead();
+  try { await http('PUT', '/v1/workflow/definitions/' + WF.edit.process, { enabled: WF.edit.enabled, steps: WF.edit.steps, reasons: WF.edit.reasons }); WF.defs = null; WF.edit = null; WF.msg = 'Workflow saved.'; toast(WF.msg); wfLoad(); } catch (e) { WF.msg = e.message; render(); }
+}
+function wfDesign() {
+  if (WF.edit) {
+    const e = WF.edit, roles = WF.defs.roles, users = WF.defs.users;
+    const rows = e.steps.map((s, i) => `<tr><td>${i + 1}</td><td><input id="wfs_n${i}" value="${esc(s.name)}" style="width:120px"></td>
+<td><select id="wfs_t${i}" onchange="wfStepType()">${[['role', 'A role'], ['hod', 'Head of the department'], ['user', 'A named person']].map(([k, l]) => `<option value="${k}" ${s.approver.type == k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+${s.approver.type == 'role' ? `<select id="wfs_v${i}">${roles.map((r) => `<option ${r == s.approver.value ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : s.approver.type == 'user' ? `<select id="wfs_v${i}">${users.map((u) => `<option value="${esc(u.id)}" ${u.id == s.approver.value ? 'selected' : ''}>${esc(u.full_name)}</option>`).join('')}</select>` : ''}</td>
+<td><input id="wfs_m${i}" inputmode="decimal" value="${s.minCents ? s.minCents / 100 : ''}" placeholder="Always" style="width:90px"></td><td><input id="wfs_h${i}" type="number" min="1" value="${s.escalateAfterHours ?? ''}" placeholder="Never" style="width:70px"></td>
+<td><select id="wfs_x${i}"><option value="">-</option>${roles.map((r) => `<option ${r == s.escalateTo ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></td>
+<td><button class="g2" onclick="wfStepMove(${i},-1)">↑</button><button class="g2" onclick="wfStepMove(${i},1)">↓</button><button class="g2" onclick="wfStepDel(${i})">Remove</button></td></tr>`).join('');
+    return `<div class="card tw"><h3>${esc(WFP[e.process] || e.name)}</h3><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="wfe_on" ${e.enabled ? 'checked' : ''}>This approval process is switched on</label>
+<table style="margin-top:8px"><tr><th>#</th><th>Step</th><th>Who approves</th><th>Only when amount is at least (KES)</th><th>Escalate after (hours)</th><th>Escalate to</th><th></th></tr>${rows}</table>
+<div class="bar"><button class="g2" onclick="wfStepAdd()">Add a step</button></div>
+<label style="display:block;margin-top:8px">Rejection reasons people can choose from (one per line)<textarea id="wfe_reasons" rows="4" style="width:100%">${esc((e.reasons || []).join('\n'))}</textarea></label>
+<div class="bar"><button onclick="wfEditSave()">Save workflow</button><button class="g2" onclick="WF.edit=null;render()">Cancel</button></div></div>`;
+  }
+  const stepsOf = (d) => d.steps.map((s) => esc(s.name) + (s.minCents ? ' (from ' + KES(s.minCents / 100) + ')' : '')).join(' → ') || '<span class="sub">No steps</span>';
+  const owned = new Set(['leave', 'requisition', 'procurement', 'budget']);
+  return `<div class="card tw"><h3>Workflow settings</h3><p class="sub">Each process has ordered steps, an approver for each step, an optional amount limit, and an escalation time. Staff leave is the only older approval flow connected so far: while its workflow is on, leave is decided here. Requisitions, procurement and budgets keep their own approval screens, so a workflow switched on for them is used only for requests raised in Approvals.</p>
+<table><tr><th>Process</th><th>Status</th><th>Steps</th><th></th></tr>${WF.defs.definitions.map((d) => `<tr><td>${esc(WFP[d.process] || d.name)}</td><td>${d.enabled ? '<span class="pill">On</span>' : '<span class="pill b">Off</span>'}</td><td>${stepsOf(d)}</td><td><button class="g2" onclick="wfEditOpen('${d.process}')">Edit</button></td></tr>`).join('')}</table></div>`;
+}
+function approvalsUI() {
+  if (!isCloud) return '<h2>Approvals</h2><div class="note">Approvals are shared between people, so they run on the cloud server. Sign in to your institution\'s cloud account to use them.</div>';
+  if (WF.user !== cloud.me.id) { Object.assign(WF, { user: cloud.me.id, view: 'inbox', list: [], defs: null, cur: null, edit: null, msg: '' }); }
+  if (!WF.defs && !WF.loading) { WF.loading = true; wfLoad().finally(() => { WF.loading = false; }); }
+  const n = WF.sum || {}, tabs = [['inbox', 'Inbox' + (n.inbox ? ' (' + n.inbox + ')' : '')], ['mine', 'My requests'], ['new', 'New request'], ['delegate', 'Delegation']];
+  if (wfCan()) tabs.push(['all', 'All requests'], ['design', 'Workflow settings']);
+  const nav = `<div class="bar">${tabs.map((t) => `<button class="${WF.view == t[0] ? '' : 'g2'}" onclick="wfGo('${t[0]}')">${t[1]}</button>`).join('')}</div>`;
+  let body = '';
+  if (WF.cur) body = wfDetail();
+  else if (WF.view == 'new') body = wfNew();
+  else if (WF.view == 'delegate') body = WF.defs ? wfDelegate() : '';
+  else if (WF.view == 'design' && wfCan()) body = WF.defs ? wfDesign() : '';
+  else body = wfTable(WF.list, WF.view == 'inbox' ? 'Nothing is waiting for your approval.' : 'No requests yet.');
+  return `<h2>Approvals</h2><p class="sub">${n.escalated ? `<b style="color:#b3261e">${n.escalated} request(s) escalated.</b> ` : ''}One place for everything that needs a decision, with a full history of who decided what.</p>${nav}<p class="sub">${esc(WF.msg)}</p>${body}`;
+}
+const _tb99w = table;
+table = function (k, m) { return k == 'approvals' ? approvalsUI() : _tb99w(k, m); };
+
 initDB();
 function render(keep){if(!logged){loginUI();return}persist();if(isPlat){buildNav();M.innerHTML=platUI();return}const m=MODS.find(x=>x[0]==cur)||MODS[0];buildNav();
 const h={dashboard:dash,portal,mpesa,reports}[cur];
