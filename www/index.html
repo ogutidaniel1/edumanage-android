@@ -287,15 +287,15 @@ const LOCALK=['staff','attendance','timetable','library','hostel','comms','trans
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):'';
 const srvGet=()=>{try{return localStorage.getItem('edu_server')||''}catch(e){return ''}};
 const FC=MODS.find(m=>m[0]=='finance')[2],FK=FC.findIndex(c=>c.startsWith('kind:')),FV=FC.findIndex(c=>c.startsWith('via:')),FORIG=[FC[FK],FC[FV]];
-async function http(method,path,body,anon){const headers={'Content-Type':'application/json'};if(!anon&&cloud.token)headers.Authorization='Bearer '+cloud.token;const url=cloud.url.replace(/\/+$/,'')+path,payload=body?JSON.stringify(body):undefined;let r;
+async function http(method,path,body,anon){const headers={'Content-Type':'application/json'};if(cloud.dev)headers['X-Device-Id']=cloud.dev;if(cloud.opId)headers['X-Op-Id']=cloud.opId;if(!anon&&cloud.token)headers.Authorization='Bearer '+cloud.token;const url=cloud.url.replace(/\/+$/,'')+path,payload=body?JSON.stringify(body):undefined;let r;
 try{r=window.EDU&&window.EDU.http?await window.EDU.http({url,method,headers,body:payload}):await fetch(url,{method,headers,body:payload}).then(async x=>({status:x.status,text:await x.text()}))}catch(e){throw new Error('Cannot reach the server. Check the address and your internet connection.')}
 let j=null;try{j=JSON.parse(r.text)}catch(e){}
 if(r.status>=400){const er=new Error((j&&j.error)||'Server error '+r.status);er.status=r.status;er.body=j;throw er}return j}
 const cerr=e=>{toast(e.message);if(e.status===401)logout()};
 let busy=0;async function act(fn,msg){busy++;try{await fn();await cloudLoad();if(msg)toast(msg)}catch(e){cerr(e)}finally{busy--}render()}
 function cloudLoginUI(){nav.style.display='none';$('#mb').style.display='none';const reg=mode=='cloudreg',pl=mode=='cloudplat';
-M.innerHTML=`<div class="card" style="max-width:430px;margin:6vh auto"><h2>EduManage Cloud</h2><p class="sub">${reg?'Register your institution':pl?'Platform owner sign-in':'Sign in to your institution'}</p><div style="display:grid;gap:10px">${reg?`<input id="cn" placeholder="Institution name"><input id="ca" placeholder="Administrator name">`:''}${pl?'':`<input id="cc" placeholder="Institution code">`}<input id="ce" placeholder="Email" autocomplete="username"><input id="cp" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key=='Enter')${reg?'cloudRegister()':'cloudLogin()'}">${reg?`<select id="cl"><option value="starter">Starter, KES 5,000 per month</option><option value="standard">Standard, KES 15,000 per month</option><option value="premium">Premium, KES 40,000 per month</option><option value="lifetime">Lifetime, KES 100,000 once</option></select>`:''}<button onclick="${reg?'cloudRegister()':'cloudLogin()'}">${reg?'Create institution':'Sign in'}</button>${reg||pl?`<button class="g2" onclick="mode='cloud';render()">Back to sign in</button>`:`<button class="g2" onclick="mode='cloudreg';render()">Register a new institution</button><button class="g2" onclick="mode='cloudplat';render()">Platform owner</button>`}<button class="g2" onclick="mode='login';render()">Use this phone only (offline)</button></div><p class="sub" id="le" style="margin:10px 0 0"></p></div>`}
-const _lu=loginUI;loginUI=function(){if(ready&&['cloud','cloudreg','cloudplat'].includes(mode)){cloudLoginUI();return}_lu();if(ready)M.insertAdjacentHTML('beforeend','<p style="text-align:center"><button class="g2" onclick="mode=\'cloud\';render()">Sign in to the cloud instead</button></p>')};
+M.innerHTML=`<div class="card" style="max-width:430px;margin:6vh auto"><h2>EduManage Cloud</h2><p class="sub">${reg?'Register your institution':pl?'Platform owner sign-in':'Sign in to your institution'}</p><div style="display:grid;gap:10px">${reg?`<input id="cn" placeholder="Institution name"><input id="ca" placeholder="Administrator name">`:''}${pl?'':`<input id="cc" placeholder="Institution code">`}<input id="ce" placeholder="Email" autocomplete="username"><input id="cp" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key=='Enter')${reg?'cloudRegister()':'cloudLogin()'}">${reg?`<select id="cl"><option value="starter">Starter, KES 5,000 per month</option><option value="standard">Standard, KES 15,000 per month</option><option value="premium">Premium, KES 40,000 per month</option><option value="lifetime">Lifetime, KES 100,000 once</option></select>`:''}<button onclick="${reg?'cloudRegister()':'cloudLogin()'}">${reg?'Create institution':'Sign in'}</button>${reg||pl?`<button class="g2" onclick="mode='cloud';render()">Back to sign in</button>`:`<button class="g2" onclick="mode='cloudreg';render()">Register a new institution</button><button class="g2" onclick="mode='cloudplat';render()">Platform owner</button>`}<button class="g2" onclick="try{localStorage.edu_local='1'}catch(e){}mode='login';render()">Use this phone only (offline)</button></div><p class="sub" id="le" style="margin:10px 0 0"></p></div>`}
+const _lu=loginUI;loginUI=function(){if(ready&&['cloud','cloudreg','cloudplat'].includes(mode)){cloudLoginUI();return}_lu();if(ready)M.insertAdjacentHTML('beforeend','<p style="text-align:center"><button class="g2" onclick="try{localStorage.removeItem(\'edu_local\')}catch(e){}mode=\'cloud\';render()">Sign in to the cloud instead</button></p>')};
 const SERVER_URL='https://portal.youthignite.co.ke';function srvSet(){cloud.url=(typeof window.EDU_SERVER=='string'&&window.EDU_SERVER)||SERVER_URL}
 async function cloudLogin(){try{srvSet();$('#le').textContent='Signing in...';const pl=mode=='cloudplat',b={email:$('#ce').value.trim(),password:$('#cp').value};const r=pl?await http('POST','/v1/platform/auth/login',b,true):await http('POST','/v1/auth/login',{...b,code:$('#cc').value.trim()},true);cloud.token=r.token;cloud.mustChange=!pl&&!!r.mustChange;if(pl)await cloudEnterPlat();else await cloudEnter()}catch(e){const l=$('#le');if(l)l.textContent=e.message}}
 async function cloudRegister(){try{srvSet();const r=await http('POST','/v1/tenants',{name:$('#cn').value.trim(),code:$('#cc').value.trim(),adminName:$('#ca').value.trim(),adminEmail:$('#ce').value.trim(),password:$('#cp').value,plan:$('#cl').value},true);cloud.token=r.token;cloud.cb=r.mpesaCallbackUrl;await cloudEnter()}catch(e){const l=$('#le');if(l)l.textContent=e.message}}
@@ -1265,7 +1265,7 @@ async function actKeep(fn, msg, onOk) { busy++; try { await fn(); await cloudLoa
 async function cloudInstLoad(cf) {
   const P = cloud.perms, any = (...c) => c.some((x) => P.has(x)), g = (path, ok) => (ok ? http('GET', path).catch(() => null) : Promise.resolve(null));
   const [deps, cors, fees, adms, lets, rep] = await Promise.all([http('GET', '/v1/departments'), http('GET', '/v1/courses'), g('/v1/fee-structures', any('fees.view', 'fees.manage')), g('/v1/admissions', any('students.read', 'students.read_dept')), g('/v1/letters', any('letters.issue', 'letters.reissue', 'students.read', 'students.read_dept')), g('/v1/reporting', any('students.read', 'students.read_dept', 'reporting.manage'))]);
-  DB.users = (cloud.users || []).map((u) => ({ id: u.id, user: u.email, name: u.full_name, role: ROLEN[u.role] || u.role, access: '' }));
+  DB.users = (cloud.users || []).map((u) => ({ id: u.id, user: u.email, name: u.full_name, role: ROLEN[u.role] || u.role, access: '', code: u.user_code, status: u.status, uname: u.username || '', extra: u.extra_roles || [] }));
   DB.departments = deps.map((d) => ({ id: d.id, name: d.name, code: d.code, status: d.status, hod: d.hod_email || '', acting: d.acting_email || '', actingUntil: d.acting_until ? String(d.acting_until).slice(0, 10) : '', hist: [] }));
   DB.courses = cors.map((c) => ({ id: c.id, deptId: c.dept_id, name: c.name, abbr: c.abbr, level: c.level || '', duration: String(c.duration || ''), unit: c.duration_unit || '', classes: (c.classes || []).join(', '), status: c.status }));
   if (fees) {
@@ -2460,7 +2460,8 @@ const _lu94 = loginUI;
 // Applicants normally arrive from the school's own website. A link ending in #apply or #check opens those screens directly.
 let hashDone = false;
 loginUI = function () {
-  if (ready && !hashDone && !logged) { hashDone = true; if (/^#apply/i.test(location.hash)) mode = 'cloudapply'; else if (/^#check/i.test(location.hash)) mode = 'cloudcheck'; }
+  // The app opens on the cloud sign-in by default. A user who chose "Use this phone only (offline)" stays on the local sign-in until they switch back.
+  if (ready && !hashDone && !logged) { hashDone = true; let loc = false; try { loc = !!localStorage.edu_local; } catch (e) {} if (mode == 'login' && !loc && !window.EDU_LOCAL_ONLY) mode = 'cloud'; if (/^#apply/i.test(location.hash)) mode = 'cloudapply'; else if (/^#check/i.test(location.hash)) mode = 'cloudcheck'; }
   if (ready && ['cloudapply', 'cloudcheck'].includes(mode)) { cloudLoginUI(); return; } _lu94();
 };
 const _clg94 = cloudLogin;
@@ -2780,7 +2781,7 @@ const paSay = async (fn, ok) => { try { await fn(); await paLoad(); if (ok) toas
 async function paLoad() { PA.rows = await http('GET', '/v1/platform/tenants'); PA.plans = await http('GET', '/v1/platform/plans'); PA.emails = await http('GET', '/v1/platform/emails').catch(() => []); cnt = {}; PA.rows.forEach((x) => cnt[x.code] = x.students); }
 const _cepPA = cloudEnterPlat;
 cloudEnterPlat = async function () { await _cepPA(); try { await paLoad(); render(); } catch (e) { cerr(e); } };
-const paMailNote = (st) => st == 'sent' ? 'The login details were emailed to the administrator.' : st == 'skipped' ? 'Email is not set up on the server, so nothing was sent. Give the administrator these details yourself.' : st == 'failed' ? 'The email could not be sent. Check the email log below and give the administrator these details yourself.' : 'No email was sent.';
+const paMailNote = (st) => (st == 'sent' || st == 'queued') ? 'The login details were queued and are being emailed to the administrator. Check the email log below.' : st == 'skipped' ? 'Email is not set up on the server, so nothing was sent. Give the administrator these details yourself.' : st == 'failed' ? 'The email could not be sent. Check the email log below and give the administrator these details yourself.' : 'No email was sent.';
 const paOpen = (p) => { PA.panel = PA.panel === p ? null : p; render(); };
 const paCreate = () => paSay(async () => {
   const r = await http('POST', '/v1/platform/tenants', { name: paV('pn_name'), code: paV('pn_code'), adminName: paV('pn_an'), adminEmail: paV('pn_ae'), password: paV('pn_pw') || undefined,
@@ -2803,6 +2804,11 @@ const paPlan = (code) => paSay(async () => {
   const lim = paV('pp_l_' + code);
   await http('PATCH', '/v1/platform/plans/' + code, { priceCents: paCents(paV('pp_p_' + code)), studentLimit: lim === '' ? null : +lim });
 }, 'Plan updated. New sign-ups and upgrades use this price.');
+const paApprove = (id) => paSay(() => http('POST', '/v1/platform/tenants/' + id + '/approve'), 'Approved. The administrator was sent an approval email.');
+const paReject = (id) => paSay(() => http('POST', '/v1/platform/tenants/' + id + '/reject', { reason: paV('pa_rr') || undefined }), 'Rejected. The administrator was sent an email and the account is suspended.');
+const paMailRetry = (id) => paSay(() => http('POST', '/v1/platform/emails/' + id + '/retry'), 'Queued for another try.');
+const paMailResend = (id) => paSay(() => http('POST', '/v1/platform/emails/' + id + '/resend'), 'A new copy is queued. It does not include any password.');
+const paMailRetryAll = () => paSay(() => http('POST', '/v1/platform/emails/retry-failed'), 'All failed emails are queued again.');
 const paToggle = (id, st) => paSay(() => http('PATCH', '/v1/platform/tenants/' + id, { status: st == 'active' ? 'suspended' : 'active' }), 'Updated.');
 const paOpts = (sel) => PA.plans.map((p) => `<option value="${esc(p.code)}" ${p.code == sel ? 'selected' : ''}>${esc(p.name)} (${KES(p.price_cents / 100)}${p.billing == 'one_time' ? ' once' : '/month'})</option>`).join('');
 function paNewUI() {
@@ -2830,13 +2836,13 @@ platUI = function () {
   return `<h2>Platform dashboard</h2><p class="sub">All institutions. The platform owner sees plans and usage counts, not student or financial records.</p>
   <div class="grid">${[['Institutions', PA.rows.length], ['Active', act.length], ['Suspended', PA.rows.length - act.length], ['Monthly revenue', KES(mrr)], ['Students on platform', st]].map((s) => `<div class="card stat"><b>${s[1]}</b><span>${s[0]}</span></div>`).join('')}</div>
   <div class="bar"><button onclick="paOpen('new')">New institution</button><button class="g2" onclick="usage()">Refresh</button></div>${made}${PA.panel == 'new' ? paNewUI() : ''}
-  <div class="card tw" style="margin-top:14px"><table><tr><th>Institution</th><th>Code</th><th>Plan</th><th>Amount</th><th>Subscription</th><th>Status</th><th>Students</th><th></th></tr>${PA.rows.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(t.code)}</td><td>${esc(t.plan_name)}</td>
+  <div class="card tw" style="margin-top:14px">${PA.rows.some((t) => t.registration_status == 'pending') ? '<p class="sub">New registrations are waiting for approval. Approve sends an approval email. Reject suspends the account and emails the reason below. <input id="pa_rr" placeholder="Reason for rejecting (optional)" style="width:280px"></p>' : ''}<table><tr><th>Institution</th><th>Code</th><th>Plan</th><th>Amount</th><th>Subscription</th><th>Status</th><th>Students</th><th></th></tr>${PA.rows.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(t.code)}</td><td>${esc(t.plan_name)}</td>
   <td>${KES(t.price_cents / 100)}${t.billing == 'one_time' ? '' : '/mo'}${t.custom_price_cents != null ? ' <span class="pill" title="' + esc(t.custom_price_note || 'Custom amount') + '">custom</span>' : ''}</td><td>${esc(pill(t))}</td>
-  <td><span class="pill ${t.status == 'active' ? '' : 'b'}">${cap(t.status)}</span></td><td>${t.students ?? '-'}</td>
-  <td><button class="g2" onclick="paOpen('${t.id}')">Subscription</button> <button class="g2" onclick="paToggle('${t.id}','${t.status}')">${t.status == 'active' ? 'Suspend' : 'Activate'}</button></td></tr>`).join('')}</table></div>
+  <td><span class="pill ${t.status == 'active' ? '' : 'b'}">${cap(t.status)}</span>${t.registration_status == 'pending' ? ' <span class="pill b">Awaiting approval</span>' : t.registration_status == 'rejected' ? ' <span class="pill b">Rejected</span>' : ''}</td><td>${t.students ?? '-'}</td>
+  <td><button class="g2" onclick="paOpen('${t.id}')">Subscription</button> <button class="g2" onclick="paToggle('${t.id}','${t.status}')">${t.status == 'active' ? 'Suspend' : 'Activate'}</button>${t.registration_status == 'pending' ? ' <button onclick="paApprove(\'' + t.id + '\')">Approve</button> <button class="g2" onclick="paReject(\'' + t.id + '\')">Reject</button>' : ''}</td></tr>`).join('')}</table></div>
   ${PA.rows.filter((t) => t.id == PA.panel).map(paSubUI).join('')}
   <div class="card tw" style="margin-top:14px"><h3>Plan prices</h3><p class="sub">The listed price for each plan, in KES. Institutions with a custom amount are not affected.</p><table><tr><th>Plan</th><th>Billing</th><th>Price (KES)</th><th>Student limit</th><th></th></tr>${PA.plans.map((p) => `<tr><td>${esc(p.name)}</td><td>${p.billing == 'one_time' ? 'Once' : 'Monthly'}</td><td><input id="pp_p_${esc(p.code)}" inputmode="decimal" value="${esc(paKes(p.price_cents))}" style="width:120px"></td><td><input id="pp_l_${esc(p.code)}" type="number" min="1" placeholder="Unlimited" value="${p.student_limit ?? ''}" style="width:110px"></td><td><button class="g2" onclick="paPlan('${esc(p.code)}')">Save</button></td></tr>`).join('')}</table></div>
-  <div class="card tw" style="margin-top:14px"><h3>Emails sent</h3><p class="sub">Welcome and login emails. Passwords are never kept in this list.</p><table><tr><th>When</th><th>To</th><th>Institution</th><th>Type</th><th>Result</th></tr>${PA.emails.map((e) => `<tr><td>${esc(String(e.created_at).slice(0, 16).replace('T', ' '))}</td><td>${esc(e.to_email)}</td><td>${esc(e.institution || '')}</td><td>${esc(e.kind)}</td><td><span class="pill ${e.status == 'sent' ? '' : 'b'}" title="${esc(e.error || '')}">${esc(e.status)}</span>${e.error ? ' <span class="sub">' + esc(e.error) + '</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="sub">No emails yet.</td></tr>'}</table></div>
+  <div class="card tw" style="margin-top:14px"><h3>Emails</h3><p class="sub">Every email is queued and sent in the background. Failed emails are tried again automatically (up to 5 times). Passwords are never kept in this list.${PA.emails.some((e) => e.status == 'failed') ? ' <button class="g2" onclick="paMailRetryAll()">Retry all failed</button>' : ''}</p><table><tr><th>When</th><th>To</th><th>Institution</th><th>Type</th><th>Result</th><th></th></tr>${PA.emails.map((e) => `<tr><td>${esc(String(e.created_at).slice(0, 16).replace('T', ' '))}</td><td>${esc(e.to_email)}</td><td>${esc(e.institution || '')}</td><td>${esc(e.template || e.kind)}</td><td><span class="pill ${e.status == 'sent' ? '' : 'b'}" title="${esc(e.error || '')}">${esc(e.status)}${e.attempts > 1 ? ' (' + e.attempts + ' tries)' : ''}</span>${e.error ? ' <span class="sub">' + esc(e.error) + '</span>' : ''}</td><td>${e.status == 'failed' ? '<button class="g2" onclick="paMailRetry(\'' + e.id + '\')">Retry</button> ' : ''}${e.template && e.status != 'queued' && e.status != 'sending' ? '<button class="g2" onclick="paMailResend(\'' + e.id + '\')">Resend</button>' : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="sub">No emails yet.</td></tr>'}</table></div>
   <div class="card" style="margin-top:14px"><h3>Platform activity</h3>${PLAT.audit.slice(0, 8).map((a) => `<div>${esc(a.action)} <span style="color:var(--mu)">· ${esc(a.time)}</span></div>`).join('') || 'Changes are recorded in each institution\'s audit trail.'}</div>`;
 };
 
@@ -2901,6 +2907,435 @@ cloudSettings = function () { return _cs99() + pwCard(); };
 // Students cannot open Settings, so the student portal carries the card too (their first password is their ID or birth certificate number)
 const _po99 = portal;
 portal = function () { return _po99() + (isCloud && cloud.me && cloud.me.student ? pwCard() : ''); };
+
+// ===== One identity, online and offline =====
+// The account lives in the cloud. After a person signs in online, this device keeps an ENCRYPTED copy of their access (roles, permissions)
+// and of the data they last saw, locked with their own password. Without internet they can sign in with the same credentials and use what they
+// are allowed to see. While online the device checks the account every minute: changed roles or permissions apply at once, a disabled account
+// is signed out and its saved copy is erased. When the connection returns the app reconnects by itself and reports offline sign-ins.
+const ID_REC = 'edu_auth_v1', ID_ACT = 'edu_auth_act', ID_SESS = 'edu_sess';
+const ID = { timer: null, resumed: false, syncing: false };
+const idJ = (k, s) => { try { return JSON.parse((s || localStorage).getItem(k) || 'null'); } catch (e) { return null; } };
+const idW = (k, v, s) => { try { (s || localStorage).setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+const idDel = (k, s) => { try { (s || localStorage).removeItem(k); } catch (e) { } };
+const idB64 = (u) => { let s = ''; new Uint8Array(u).forEach((x) => { s += String.fromCharCode(x); }); return btoa(s); };
+const idUnb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+async function idKey(pw, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function idSeal(pw, obj) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await idKey(pw, salt), new TextEncoder().encode(JSON.stringify(obj)));
+  return { s: idB64(salt), i: idB64(iv), c: idB64(ct) };
+}
+async function idOpen(pw, box) {
+  try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: idUnb64(box.i) }, await idKey(pw, idUnb64(box.s)), idUnb64(box.c)))); } catch (e) { return null; }
+}
+const idName = (s) => String(s || '').trim().toLowerCase();
+const idRecs = () => idJ(ID_REC) || [];
+const idDrop = (code, ident) => { const l = idRecs().filter((r) => !(r.code == code && r.ident == ident)); idW(ID_REC, l); };
+
+// What this device stores for a person: their access and the data they last saw, sealed with their password.
+async function idSave() {
+  if (!cloud._pw || !cloud._ident || !cloud.me || isPlat) return;
+  const snap = { me: cloud.me, perms: [...cloud.perms], ver: cloud._ver || '', at: new Date().toISOString(), cf: cloud.cf || {}, sub: cloud.sub || null, sum: cloud.sum || null, users: cloud.users || null, fees: cloud.fees || null };
+  const data = (() => { try { return JSON.parse(JSON.stringify(DB)); } catch (e) { return null; } })();
+  let box = await idSeal(cloud._pw, { ...snap, DB: data }), list = idRecs().filter((r) => !(r.code == cloud.code && r.ident == cloud._ident));
+  list.push({ code: cloud.code, ident: cloud._ident, box });
+  if (!idW(ID_REC, list)) {                                   // too big for storage: keep the access without the data copy
+    box = await idSeal(cloud._pw, { ...snap, DB: null }); list[list.length - 1].box = box;
+    if (!idW(ID_REC, list)) { list.pop(); idW(ID_REC, list); }
+  }
+}
+function idBar() {
+  let b = document.querySelector('#offbar');
+  if (!cloud.offline) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'offbar'; b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99;background:#7a4b00;color:#fff;padding:8px 14px;font-size:13px;text-align:center'; document.body.appendChild(b); }
+  b.textContent = 'Offline. You are using the data saved on this device' + (cloud._offAt ? ' (last updated ' + new Date(cloud._offAt).toLocaleString() + ')' : '') + '. Changes cannot be saved until the internet returns. The app reconnects by itself.';
+}
+const idQueue = (kind) => { const q = idJ(ID_ACT) || []; q.push({ at: new Date().toISOString(), kind, device: (navigator.platform || 'device').slice(0, 60) }); idW(ID_ACT, q.slice(-50)); };
+async function idFlush() {
+  const q = idJ(ID_ACT) || []; if (!q.length || cloud.offline || !cloud.token) return;
+  try { await http('POST', '/v1/auth/activity', { events: q }); idDel(ID_ACT); } catch (e) { }
+}
+
+// Writes are refused while offline. Reads come from the saved copy.
+const _http99 = http;
+http = async function (method, path, body, anon) {
+  if (cloud.offline && !cloud._probe && !anon) { const e = new Error('You are offline. Connect to the internet to ' + (method == 'GET' ? 'refresh this' : 'save changes') + '.'); e.offline = true; throw e; }
+  try {
+    const r = await _http99(method, path, body, anon);
+    if (path == '/v1/auth/change-password' && body && body.newPassword) { cloud._pw = body.newPassword; idSave().catch(() => { }); }
+    return r;
+  } catch (e) { if (/Cannot reach the server/.test(e.message || '')) e.offline = true; throw e; }
+};
+
+function idStartTimer() {
+  if (window.EDU_NO_BG) return;                                  // test pages switch background work off
+  if (typeof syInit == 'function') syInit();
+  if (ID.timer) return;
+  ID.timer = setInterval(() => { if (isCloud && !isPlat && logged) idTick(); }, 60000);
+  try { window.addEventListener('online', () => { if (isCloud && !isPlat && logged) idTick(); }); } catch (e) { }
+}
+function idStop() { if (typeof syStop == 'function') syStop(); if (ID.timer) { clearInterval(ID.timer); ID.timer = null; } cloud.offline = false; cloud._pw = null; cloud._ident = null; cloud._ver = ''; idDel(ID_SESS, sessionStorage); idBar(); }
+
+// Called every minute and when the network returns: reconnect if offline, else check that the account is unchanged.
+async function idTick() {
+  if (ID.syncing) return; ID.syncing = true;
+  try { await (cloud.offline ? idReconnect() : idSync()); if (!cloud.offline && typeof syFlush == 'function') await syFlush(); } finally { ID.syncing = false; }
+}
+async function idReconnect() {
+  cloud._probe = true;
+  try { await _http99('GET', '/v1/plans', null, true); } catch (e) { return; } finally { cloud._probe = false; }
+  if (!cloud._pw) { return; }
+  try {
+    const r = await _http99('POST', '/v1/auth/login', { code: cloud.code, email: cloud._ident, password: cloud._pw }, true);
+    cloud.token = r.token; cloud.offline = false; idBar();
+  } catch (e) { if (e.status === 401 || e.status === 403) idRevoke('Your sign-in details have changed. Please sign in again.'); return; }
+  await idFlush(); if (typeof syFlush == 'function') await syFlush(); await idSync(true); if (typeof syInit == 'function') syInit();
+  toast('Back online. Your changes are synchronised.');
+}
+async function idSync(force) {
+  let s;
+  try { s = await _http99('GET', '/v1/auth/sync'); }
+  catch (e) {
+    if (e.status === 401 || e.status === 403) {                                             // token expired, or the account was disabled or removed
+      if (cloud._pw) { try { const r = await _http99('POST', '/v1/auth/login', { code: cloud.code, email: cloud._ident, password: cloud._pw }, true); cloud.token = r.token; return idSync(force); } catch (e2) { } }
+      idRevoke(e.status === 403 ? 'This institution is suspended.' : 'Your account was disabled or changed. Please sign in again.'); return;
+    }
+    if (e.offline && !cloud.offline) { cloud.offline = true; cloud._offAt = (await idLastAt()) || new Date().toISOString(); idBar(); }
+    return;
+  }
+  if (!cloud._ver) cloud._ver = s.version;
+  if (s.version !== cloud._ver || force) {
+    const changed = s.version !== cloud._ver;
+    cloud._ver = s.version; cloud.perms = new Set(s.perms); cloud.me = { ...cloud.me, perms: s.perms, role: s.role, roles: s.roles, deptIds: s.deptIds, userCode: s.userCode, status: s.status };
+    try { await cloudLoad(); } catch (e) { }
+    if (!can(cur)) cur = 'dashboard';
+    await idSave(); render();
+    if (changed) toast('Your access was updated by the administrator.');
+  } else if (!cloud.offline) { idSave().catch(() => { }); }
+  idSess();
+}
+async function idLastAt() { return null; }
+function idSess() { if (cloud.token) idW(ID_SESS, { token: cloud.token, code: cloud.code, ident: cloud._ident, url: cloud.url }, sessionStorage); }
+function idRevoke(msg) {
+  idDrop(cloud.code, cloud._ident); idStop();
+  logged = false; isCloud = false; cloud.token = null; mode = 'cloud'; blank(); render(); if (msg) toast(msg);
+}
+
+// Sign in: online first. If the server cannot be reached, use the encrypted copy on this device.
+const _clg99 = cloudLogin;
+cloudLogin = async function () {
+  const pl = mode == 'cloudplat';
+  const code = idName(($('#cc') || {}).value), ident = idName(($('#ce') || {}).value), pw = ($('#cp') || {}).value || '';
+  if (pl) return _clg99();
+  const lbl = $('#le');
+  try { srvSet(); await _http99('GET', '/v1/plans', null, true); } catch (e) { if (e.offline || /Cannot reach/.test(e.message || '')) { await idOfflineLogin(code, ident, pw); return; } }
+  await _clg99();
+  if (isCloud && cloud.token && !isPlat) {
+    cloud._pw = pw; cloud._ident = ident; cloud.offline = false;
+    cloud._ver = ''; try { const s = await _http99('GET', '/v1/auth/sync'); cloud._ver = s.version; cloud.me = { ...cloud.me, roles: s.roles, userCode: s.userCode, status: s.status }; } catch (e) { }
+    await idSave(); idSess(); idStartTimer(); idFlush();
+  } else if (lbl && !isCloud) { /* the base code already showed the error */ }
+};
+async function idOfflineLogin(code, ident, pw) {
+  const l = $('#le'), say = (m) => { const x = $('#le'); if (x) x.textContent = m; };
+  const cands = idRecs().filter((r) => r.ident == ident && (!code || r.code == code));
+  if (!cands.length) { say('You are offline, and this device has no saved sign-in for you. Connect to the internet and sign in once.'); return; }
+  let rec = null, hit = null;
+  for (const r of cands) { const o = await idOpen(pw, r.box); if (o) { rec = o; hit = r; break; } }
+  if (!rec) { say('Wrong sign-in name or password. (You are offline.)'); return; }
+  blank();
+  if (rec.DB) Object.assign(DB, rec.DB);
+  const me = rec.me; cloud.me = me; cloud.perms = new Set(rec.perms); cloud.code = hit.code; cloud.cf = rec.cf || {}; cloud.sub = rec.sub; cloud.sum = rec.sum; cloud.users = rec.users || []; cloud.fees = rec.fees;
+  cloud._pw = pw; cloud._ident = ident; cloud._ver = rec.ver; cloud._offAt = rec.at; cloud.offline = true; cloud.token = null;
+  isCloud = true; isPlat = false; logged = true; role = cap(me.role); user = me.name; tid = null;
+  T = { name: me.tenant.name, plan: cap(me.subscription.plan_code), trialEnds: me.subscription.trial_ends };
+  idQueue('login'); idStartTimer();
+  nav.style.display = ''; $('#mb').style.display = ''; cur = 'dashboard'; if (!can(cur)) cur = 'dashboard'; render(); idBar();
+  toast('Signed in offline.');
+}
+
+// Sign-out clears the session and the in-memory password (the encrypted copy stays so the person can sign in offline later).
+const _lo99 = logout;
+logout = async function () { idStop(); return _lo99(); };
+
+// Keep the page signed in across a reload (the token lives only as long as the window).
+const _lu99 = loginUI;
+loginUI = function () {
+  if (ready && !ID.resumed && !logged) {
+    ID.resumed = true; const s = idJ(ID_SESS, sessionStorage);
+    if (s && s.token) (async () => {
+      try { cloud.url = s.url || cloud.url; cloud.token = s.token; const me = await _http99('GET', '/v1/me'); if (me.tenant && me.tenant.code == s.code) { cloud._ident = s.ident; await cloudEnter(); const sy = await _http99('GET', '/v1/auth/sync'); cloud._ver = sy.version; idStartTimer(); idSess(); return; } } catch (e) { }
+      cloud.token = null; idDel(ID_SESS, sessionStorage);
+    })();
+  }
+  _lu99();
+};
+
+// ----- administrator: the one account card (User ID, status, roles, sign-in name) -----
+const _pui99 = permsUI;
+permsUI = function () {
+  const h = _pui99();
+  if (!isCloud || !hasPerm('perms.manage')) return h;
+  const u = DB.users.find((x) => x.user == pu); if (!u || !u.id) return h;
+  const roles = Object.keys(ROLEN).filter((k) => k != 'admin' && k != 'student' && k != 'parent');
+  const main = Object.keys(ROLEN).find((k) => ROLEN[k] == u.role) || u.role, have = new Set([main, ...(u.extra || [])]);
+  return h + `<div class="card" style="margin-top:14px"><h3>Account: ${esc(u.name)}</h3><p class="sub">User ID <b>${esc(u.code || '')}</b>. This one account works in every module, online and offline. Changes reach every device the next time it is online.</p>
+<div class="fg"><label>Sign-in name (optional)<input id="ac_user" value="${esc(u.uname || '')}"></label><label>Status<select id="ac_status">${['active', 'suspended', 'disabled'].map((s) => `<option value="${s}" ${s == u.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
+<p class="sub" style="margin:8px 0 2px">Roles (the first, ${esc(u.role)}, is the main role)</p><div style="display:flex;flex-wrap:wrap;gap:6px 14px">${roles.map((k) => `<label style="display:flex;gap:5px;align-items:center"><input type="checkbox" class="ac_role" value="${k}" ${have.has(k) ? 'checked' : ''} ${k == main ? 'disabled' : ''}>${esc(ROLEN[k])}</label>`).join('')}</div>
+<div class="bar" style="margin-top:10px"><button onclick="accountSave()">Save account</button></div></div>`;
+};
+async function accountSave() {
+  const u = DB.users.find((x) => x.user == pu); if (!u || !hasPerm('perms.manage')) return;
+  const roles = [...document.querySelectorAll('.ac_role:checked')].map((e) => e.value);
+  await actKeep(() => http('PUT', '/v1/users/' + u.id + '/account', { roles, status: $('#ac_status').value, username: $('#ac_user').value.trim() }), 'Account saved for ' + u.user + '.');
+}
+
+// ===== Student portal and school website (cloud) =====
+// Students are ordinary users of the one identity system. The Super Admin decides which services exist and which details are shown,
+// and manages student accounts. The same app runs on the web at /app?code=<school> and the school's public page is /s/<school>.
+const POR = { loaded: false, rows: [], q: '', st: '', busy: false, msg: '' };
+const ptlCode = () => { try { return new URLSearchParams(location.search).get('code') || ''; } catch (e) { return ''; } };
+
+// ----- sign-in screen on the web: for one school, the code is filled in and the other doors are hidden -----
+const _cl99p = cloudLoginUI;
+cloudLoginUI = function () {
+  _cl99p();
+  if (mode != 'cloud') return;
+  const code = ptlCode(), c = document.querySelector('#cc');
+  if (code && c) { c.value = code; c.readOnly = true; c.style.opacity = '.7'; }
+  if (code || window.EDU_WEB) [...M.querySelectorAll('button.g2')].forEach((b) => { if (/Register a new institution|Platform owner|Use this phone only (offline)/.test(b.textContent) && (code || /Use this phone only (offline)/.test(b.textContent))) b.remove(); });
+};
+
+// ----- the student's own portal -----
+async function stLoad() {
+  const s = cloud.me && cloud.me.student; if (!s) return;
+  cloud.pc = await http('GET', '/v1/me/portal').catch(() => null);
+  const sv = (cloud.pc && cloud.pc.services) || {}, sh = (cloud.pc && cloud.pc.show) || {};
+  const g = (on, p) => (on ? http('GET', p).catch(() => null) : Promise.resolve(null));
+  const [prof, tt, st] = await Promise.all([g(sv.profile, '/v1/me/profile'), g(sv.timetable, '/v1/me/timetable'), g(sv.fees && sh.feeBreakdown, '/v1/me/fees/statement')]);
+  cloud.prof = prof; cloud.tt = tt; cloud.stm = st;
+}
+const _cl99q = cloudLoad;
+cloudLoad = async function () { await _cl99q(); if (cloud.me && cloud.me.student && !cloud.offline) { try { await stLoad(); } catch (e) { } } };
+
+function stGrid(t) {
+  if (!t || !t.lessons || !t.lessons.length) return '<p class="sub">Your class timetable has not been published yet.</p>';
+  const skip = new Set(), cell = (d, p) => { const l = t.lessons.find((x) => x.day == d && x.p == p); if (!l) return '<td></td>'; for (let i = 1; i < (l.span || 1); i++) skip.add(d + ':' + (p + i)); return `<td rowspan="${l.span || 1}" style="background:#e8f3f5"><b>${esc(l.subject)}</b><br><span class="sub">${esc(l.teacher || '')}${l.room ? ' · ' + esc(l.room) : ''}</span></td>`; };
+  return `<div class="tw" style="overflow:auto"><table><tr><th>Time</th>${t.days.map((d) => `<th>${esc(d)}</th>`).join('')}</tr>${t.periods.map((p, i) => p.kind == 'break' ? `<tr><td>${esc(p.start)}-${esc(p.end)}</td><td colspan="${t.days.length}" style="text-align:center;background:#f3efe0">${esc(p.label || 'Break')}</td></tr>` : `<tr><td>${esc(p.start)}-${esc(p.end)}</td>${t.days.map((d, di) => (skip.has(di + ':' + i) ? '' : cell(di, i))).join('')}</tr>`).join('')}</table></div>`;
+}
+const _po99p = portal;
+portal = function () {
+  if (!(isCloud && cloud.me && cloud.me.student)) return _po99p();
+  const s = cloud.me.student, pc = cloud.pc || { enabled: true, services: { profile: true, results: true, fees: true, timetable: true, letter: true }, show: { feeBalance: true } }, sv = pc.services, sh = pc.show || {};
+  if (!pc.enabled) return '<h2>Student portal</h2><p class="sub">The student portal is closed. Please contact the school.</p>';
+  const f = cloud.fees || { invoicedCents: 0, paidCents: 0, balanceCents: 0 }, P = cloud.prof;
+  const stats = [sv.profile || true ? `<div class="card stat"><b>${esc(s.cls)}</b><span>Class</span></div>` : '',
+    sv.fees ? (f.hidden ? `<div class="card stat"><b>${KES(f.paidCents / 100)}</b><span>Fees paid</span></div>` : `<div class="card stat"><b>${KES(f.invoicedCents / 100)}</b><span>Fees invoiced</span></div><div class="card stat"><b>${KES(f.paidCents / 100)}</b><span>Fees paid</span></div><div class="card stat"><b style="color:var(--rd)">${KES(f.balanceCents / 100)}</b><span>Balance</span></div>`) : ''].join('');
+  const stm = cloud.stm ? `<div class="card tw"><h3>Fee statement</h3><table><tr><th>Date</th><th>Details</th><th>Amount</th></tr>${[...cloud.stm.invoices.map((i) => ({ at: i.created_at, d: i.description || 'Invoice', a: i.amount_cents })), ...cloud.stm.payments.map((p) => ({ at: p.received_at, d: 'Payment ' + (p.reference || '') + ' (' + (p.method || '') + ')', a: -p.amount_cents }))].sort((a, b) => String(a.at).localeCompare(String(b.at))).map((r) => `<tr><td>${esc(String(r.at).slice(0, 10))}</td><td>${esc(r.d)}</td><td>${r.a < 0 ? '-' : ''}${KES(Math.abs(r.a) / 100)}</td></tr>`).join('') || '<tr><td colspan="3">Nothing yet.</td></tr>'}</table></div>` : '';
+  const prof = P ? `<div class="card"><h3>My details</h3><div class="fg"><div><span class="sub">Name</span><br>${esc(P.name)}</div><div><span class="sub">Admission number</span><br>${esc(P.admissionNo)}</div><div><span class="sub">Class</span><br>${esc(P.className || '')}</div><div><span class="sub">Programme</span><br>${esc(P.programme || '')}</div>${P.guardianName ? `<div><span class="sub">Guardian</span><br>${esc(P.guardianName)} ${esc(P.guardianPhone || '')}</div>` : ''}</div></div>` : '';
+  const buttons = `<div class="bar">${sv.results ? `<button class="g2" onclick="reportCard('${esc(s.adm)}')">Print report card</button><button class="g2" onclick="transcript('${esc(s.adm)}')">Print transcript</button>` : ''}${sv.letter ? '<button class="g2" onclick="stLetter()">Admission letter</button>' : ''}</div>`;
+  const res = sv.results ? `<div class="card tw"><h3>Results</h3><table><tr><th>Subject</th><th>Term</th><th>Marks</th><th>Grade</th></tr>${DB.exams.map((e) => `<tr><td>${esc(e.subject)}</td><td>${esc(e.exam)}</td><td>${e.marks}</td><td>${grade(e.marks)}</td></tr>`).join('') || '<tr><td colspan="4">No approved results yet.</td></tr>'}</table></div>` : '';
+  const tt = sv.timetable ? `<div class="card"><h3>My timetable</h3>${stGrid(cloud.tt)}</div>` : '';
+  const none = !(sv.results || sv.fees || sv.timetable || sv.letter || sv.profile) ? '<p class="sub">No services are available right now. Please contact the school.</p>' : '';
+  return `<h2>Student portal</h2><p class="sub">${esc(s.name)} · ${esc(s.adm)}</p>${pc.welcome ? `<div class="note">${esc(pc.welcome)}</div>` : ''}${buttons}<div class="grid">${stats}</div>${prof}${tt}${res}${stm}${none}${typeof pwCard == 'function' ? pwCard() : ''}${pc.contactPhone || pc.contactEmail ? `<p class="sub">Need help? ${esc(pc.contactPhone || '')} ${esc(pc.contactEmail || '')}</p>` : ''}`;
+};
+async function stLetter() { try { const l = await http('GET', '/v1/me/letter'); printHtmlDoc(l.html); } catch (e) { cerr(e); } }
+
+// ----- Super Admin: portal settings and student accounts (inside Settings) -----
+const _cs99p = cloudSettings;
+cloudSettings = function () { return _cs99p() + (isCloud && hasPerm('portal.manage') ? ptlUI() : ''); };
+function ptlCfg() { const c = (cloud.cf && cloud.cf.portal) || {}; return { enabled: c.enabled !== false, autoActivate: c.autoActivate !== false, welcome: c.welcome || '', contactPhone: c.contactPhone || '', contactEmail: c.contactEmail || '', services: { profile: true, results: true, fees: true, timetable: true, letter: true, ...(c.services || {}) }, show: { guardian: false, feeBalance: true, feeBreakdown: false, ...(c.show || {}) }, website: { enabled: true, about: '', showProgrammes: true, showApply: true, showCheck: true, ...(c.website || {}) } }; }
+const ptlChk = (id, on, label) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${label}</label>`;
+function ptlUI() {
+  if (!POR.loaded) { POR.loaded = true; ptlLoad(); }
+  const c = ptlCfg(), site = (cloud.url || '') + '/s/' + cloud.code, app = (cloud.url || '') + '/app?code=' + cloud.code;
+  const badge = (a) => `<span style="color:${a == 'active' ? '#1b7a3a' : a == 'none' ? '#888' : '#b3261e'}">${a == 'none' ? 'no account' : esc(a)}</span>`;
+  return `<div class="card" style="margin-top:14px"><h3>Student portal and school website</h3><p class="sub">Students sign in with their admission number. Web address for students: <b>${esc(app)}</b>. School website: <b>${esc(site)}</b></p>
+<div class="fg">${ptlChk('ptl_enabled', c.enabled, 'Student portal is open')}${ptlChk('ptl_auto', c.autoActivate, 'Activate new student accounts automatically')}</div>
+<p class="sub" style="margin:10px 0 2px">Services students can use</p><div style="display:flex;flex-wrap:wrap;gap:6px 16px">${ptlChk('ptl_s_profile', c.services.profile, 'My details')}${ptlChk('ptl_s_results', c.services.results, 'Results and report card')}${ptlChk('ptl_s_fees', c.services.fees, 'Fees')}${ptlChk('ptl_s_timetable', c.services.timetable, 'Timetable')}${ptlChk('ptl_s_letter', c.services.letter, 'Admission letter')}</div>
+<p class="sub" style="margin:10px 0 2px">Information students can see</p><div style="display:flex;flex-wrap:wrap;gap:6px 16px">${ptlChk('ptl_h_feeBalance', c.show.feeBalance, 'Fee balance and amount invoiced')}${ptlChk('ptl_h_feeBreakdown', c.show.feeBreakdown, 'Detailed fee statement')}${ptlChk('ptl_h_guardian', c.show.guardian, 'Guardian name and phone')}</div>
+<div class="fg" style="margin-top:10px"><label>Welcome message on the portal and website<input id="ptl_welcome" value="${esc(c.welcome)}"></label><label>Contact phone<input id="ptl_phone" value="${esc(c.contactPhone)}"></label><label>Contact email<input id="ptl_email" value="${esc(c.contactEmail)}"></label></div>
+<p class="sub" style="margin:10px 0 2px">Public website</p><div style="display:flex;flex-wrap:wrap;gap:6px 16px">${ptlChk('ptl_w_enabled', c.website.enabled, 'Website is open')}${ptlChk('ptl_w_showProgrammes', c.website.showProgrammes, 'Show programmes')}${ptlChk('ptl_w_showApply', c.website.showApply, 'Online application')}${ptlChk('ptl_w_showCheck', c.website.showCheck, 'Check application and download letter')}</div>
+<label style="display:block;margin-top:8px">About the school (shown on the website)<textarea id="ptl_about" rows="3" style="width:100%">${esc(c.website.about)}</textarea></label>
+<div class="bar"><button onclick="ptlSave()">Save portal settings</button></div></div>
+<div class="card tw" style="margin-top:14px"><h3>Student accounts</h3><div class="bar"><input id="ptl_q" placeholder="Search name or admission number" value="${esc(POR.q)}" onkeydown="if(event.key=='Enter')ptlSearch()"><select id="ptl_st" onchange="ptlSearch()"><option value="">All</option>${['active', 'suspended', 'disabled', 'none'].map((s) => `<option value="${s}" ${POR.st == s ? 'selected' : ''}>${s == 'none' ? 'No account' : s}</option>`).join('')}</select><button class="g2" onclick="ptlSearch()">Search</button><button class="g2" onclick="ptlBulk('activate')">Activate all shown</button><button class="g2" onclick="ptlBulk('suspend')">Suspend all shown</button></div>
+<p class="sub" id="ptl_msg">${esc(POR.msg)}</p><table><tr><th>Admission no.</th><th>Name</th><th>Class</th><th>Account</th><th>Last sign-in</th><th></th></tr>${POR.rows.map((r, i) => `<tr><td>${esc(r.admission_no)}</td><td>${esc(r.full_name)}</td><td>${esc(r.class_name || '')}</td><td>${badge(r.account)}</td><td>${r.last_login ? esc(new Date(r.last_login).toLocaleString()) : ''}</td><td style="white-space:nowrap">${r.account == 'active' ? `<button class="g2" onclick="ptlSet('${r.student_id}','suspended')">Suspend</button>` : r.account != 'none' ? `<button class="g2" onclick="ptlSet('${r.student_id}','active')">Activate</button>` : ''}<input id="ptl_pw_${i}" placeholder="Temporary password" style="width:140px"><button class="g2" onclick="ptlReset(${i})">${r.account == 'none' ? 'Create' : 'Reset'}</button></td></tr>`).join('') || '<tr><td colspan="6">No students found.</td></tr>'}</table></div>`;
+}
+async function ptlLoad() {
+  try { POR.rows = await http('GET', '/v1/portal/accounts?limit=200&status=' + encodeURIComponent(POR.st) + '&q=' + encodeURIComponent(POR.q)); } catch (e) { POR.msg = e.message; }
+  if (isCloud && cur == 'settings') render();
+}
+const ptlSearch = () => { POR.q = ($('#ptl_q') || {}).value || ''; POR.st = ($('#ptl_st') || {}).value || ''; ptlLoad(); };
+async function ptlSave() {
+  const b = (id) => !!($('#' + id) || {}).checked, v = (id) => (($('#' + id) || {}).value || '').trim();
+  const value = { enabled: b('ptl_enabled'), autoActivate: b('ptl_auto'), welcome: v('ptl_welcome'), contactPhone: v('ptl_phone'), contactEmail: v('ptl_email'),
+    services: Object.fromEntries(['profile', 'results', 'fees', 'timetable', 'letter'].map((k) => [k, b('ptl_s_' + k)])),
+    show: Object.fromEntries(['feeBalance', 'feeBreakdown', 'guardian'].map((k) => [k, b('ptl_h_' + k)])),
+    website: { ...Object.fromEntries(['enabled', 'showProgrammes', 'showApply', 'showCheck'].map((k) => [k, b('ptl_w_' + k)])), about: v('ptl_about') } };
+  await actKeep(() => http('PUT', '/v1/config/portal', { value }), 'Portal settings saved.');
+}
+const ptlSet = (id, status) => actKeep(() => http('PUT', '/v1/portal/accounts/' + id, { status }), 'Account ' + (status == 'active' ? 'activated' : 'suspended') + '.', ptlLoad);
+async function ptlBulk(action) {
+  if (!POR.rows.length) return; if (!confirm((action == 'activate' ? 'Activate' : 'Suspend') + ' the ' + POR.rows.filter((r) => r.account != 'none').length + ' accounts shown?')) return;
+  await actKeep(() => http('POST', '/v1/portal/accounts/bulk', { action, studentIds: POR.rows.map((r) => r.student_id) }), 'Done.', ptlLoad);
+}
+async function ptlReset(i) {
+  const r = POR.rows[i], pw = (($('#ptl_pw_' + i) || {}).value || '').trim(); if (!r) return; if (pw.length < 6) { toast('Type a temporary password of 6 or more characters.'); return; }
+  await actKeep(() => http('POST', '/v1/portal/accounts/' + r.student_id + '/reset', { password: pw }), (r.account == 'none' ? 'Account created. ' : 'Password reset. ') + 'The student must change it at first sign-in.', ptlLoad);
+}
+
+// ===== Several computers, one system =====
+// Every change carries the version the person was looking at. If someone else changed the same thing meanwhile, nothing is overwritten:
+// different fields are merged automatically, the same field is kept as a conflict for a person to decide. Changes made offline wait in an
+// encrypted queue and are sent automatically, once each. Other computers' changes arrive live.
+const SY = { ver: {}, q: [], conf: [], stale: false, abort: null, seq: 0, poll: null, up: false, failed: [] };
+const SYK = 'edu_queue_v1';
+const SYQ = /^\/v1\/(departments|courses)\/[0-9a-f-]{36}$|^\/v1\/config\/[a-z]+$|^\/v1\/result-sets\/[0-9a-f-]{36}\/marks\/bulk$/;
+const SYV = /^\/v1\/(departments|courses)\/([0-9a-f-]{36})$|^\/v1\/config\/([a-z]+)$/;
+const syDevice = () => { try { let d = localStorage.edu_device; if (!d) { d = 'PC-' + Math.random().toString(36).slice(2, 7); localStorage.edu_device = d; } return d; } catch (e) { return 'PC-mem'; } };
+const syBase = (path) => { const m = SYV.exec(path); if (!m) return null; return m[1] ? (SY.ver[m[1]] || {})[m[2]] : (SY.ver.config || {})[m[3]]; };
+const syKey = () => (cloud.code || '') + '|' + (cloud._ident || '');
+async function syQSave() {
+  if (!cloud._pw) return; const all = idJ(SYK) || {};
+  if (!SY.q.length) delete all[syKey()]; else all[syKey()] = await idSeal(cloud._pw, SY.q);
+  idW(SYK, all);
+}
+async function syQLoad() {
+  const box = (idJ(SYK) || {})[syKey()]; if (!box || !cloud._pw) return;
+  const q = await idOpen(cloud._pw, box); if (Array.isArray(q)) { const ids = new Set(SY.q.map((x) => x.id)); SY.q = [...q.filter((x) => !ids.has(x.id)), ...SY.q]; }
+}
+async function syVersions() { if (cloud.offline || !cloud.token) return; try { SY.ver = await _http98('GET', '/v1/sync/versions'); } catch (e) { } }
+async function syConflicts() { if (cloud.offline || !cloud.token) return; try { SY.conf = await _http98('GET', '/v1/sync/conflicts'); } catch (e) { } syBar(); }
+
+// Writes: add the version being replaced; offline, put them in the queue.
+const _http98 = http;
+http = async function (method, path, body, anon) {
+  cloud.dev = syDevice();
+  if (!anon && (method == 'PATCH' || method == 'PUT') && body && body.baseVersion === undefined) { const v = syBase(path); if (v) body = { ...body, baseVersion: v }; }
+  if (cloud.offline && !cloud._probe && !anon && method != 'GET' && SYQ.test(path)) {
+    SY.q.push({ id: 'op-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36), method, path, body, at: new Date().toISOString() }); await syQSave(); syBar();
+    toast('Saved on this computer. It uploads by itself when the internet returns.'); return { queued: true };
+  }
+  const before = !anon && (method == 'PATCH' || method == 'PUT') ? syBase(path) : null;
+  try {
+    const r = await _http98(method, path, body, anon);
+    if (before && !cloud.offline) { await syVersions(); const after = syBase(path); if (after && after !== before + 1) { try { await cloudLoad(); render(); } catch (e) { } toast('Saved. Another computer changed this too, and the changes were merged.'); } }
+    return r;
+  } catch (e) {
+    if (e.status === 409 && e.body && e.body.conflict) { syConflicts(); }
+    throw e;
+  }
+};
+const _cl98 = cloudLoad;
+cloudLoad = async function () { await _cl98(); if (!cloud.offline) { await syVersions(); } };
+
+// Send what waited offline, in order, each exactly once (the server remembers every X-Op-Id).
+let syBusy = false;
+async function syFlush() {
+  if (syBusy || !SY.q.length || cloud.offline || !cloud.token) return; syBusy = true;
+  const rest = []; let ok = 0, conflicts = 0;
+  try {
+    for (const op of SY.q) {
+      cloud.opId = op.id;
+      try { await _http98(op.method, op.path, op.body); ok++; }
+      catch (e) {
+        if (e.status === 409 && e.body && e.body.conflict) conflicts++;
+        else if (e.offline || e.status >= 500) rest.push(op);
+        else if (e.status === 401) { rest.push(op); }
+        else SY.failed.push({ ...op, error: e.message });
+      } finally { cloud.opId = null; }
+    }
+    SY.q = rest; await syQSave();
+    if (ok || conflicts) { await syVersions(); try { await cloudLoad(); render(); } catch (e) { } }
+    await syConflicts();
+    if (ok) toast(ok + ' change' + (ok > 1 ? 's' : '') + ' made offline ' + (ok > 1 ? 'were' : 'was') + ' saved.');
+    if (conflicts) toast(conflicts + ' change' + (conflicts > 1 ? 's' : '') + ' clashed with someone else\'s. Both versions are kept. Open the sync notice to decide.');
+  } finally { syBusy = false; syBar(); }
+}
+
+// Live updates. Browsers and phones keep a stream open; the Windows app asks every 15 seconds.
+function syInit() {
+  if (SY.up || cloud.offline || !cloud.token || isPlat) { return; } SY.up = true;
+  (async () => { await syQLoad(); await syPoll(); await syVersions(); await syConflicts(); syBar(); if (SY.q.length) syFlush(); })();
+  if (window.EDU && window.EDU.http || typeof AbortController == 'undefined') SY.poll = setInterval(syPoll, 15000); else syStream();
+}
+function syStop() { SY.up = false; SY.q = []; SY.conf = []; SY.stale = false; SY.ver = {}; SY.seq = 0; if (SY.abort) { try { SY.abort.abort(); } catch (e) { } SY.abort = null; } if (SY.poll) { clearInterval(SY.poll); SY.poll = null; } syBar(); }
+async function syStream() {
+  if (!SY.up || !cloud.token || cloud.offline) return;
+  const ac = new AbortController(); SY.abort = ac;
+  try {
+    const r = await fetch(cloud.url.replace(/\/+$/, '') + '/v1/sync/stream', { headers: { Authorization: 'Bearer ' + cloud.token }, signal: ac.signal });
+    if (r.ok) { const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+      for (;;) { const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) { const blk = buf.slice(0, i); buf = buf.slice(i + 2); const m = /^event: (\w+)\ndata: (.*)$/m.exec(blk); if (m && m[1] == 'change') syOnChange(JSON.parse(m[2])); else if (m && m[1] == 'hello') { SY.live = true; syPoll(); } } } }
+  } catch (e) { }
+  SY.live = false; if (SY.abort === ac) { SY.abort = null; if (SY.up && isCloud && logged) setTimeout(syStream, 5000); }
+}
+async function syPoll() {
+  if (cloud.offline || !cloud.token) return;
+  try { const r = await _http98('GET', '/v1/sync/changes?since=' + SY.seq); const first = !SY.seq; SY.seq = r.head;
+    if (!first) { const o = r.rows.filter((x) => x.device !== syDevice()); if (o.length) syOnChange({ device: o[o.length - 1].device, entity: o[o.length - 1].entity }); } } catch (e) { }
+}
+let syT = null;
+function syOnChange(ev) {
+  if (ev.device && ev.device === syDevice()) return;                    // a change made on this computer
+  clearTimeout(syT); syT = setTimeout(syRemote, 600);
+}
+const syEditing = () => { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'cp' && M.contains(a)); };
+async function syRemote() {
+  if (!isCloud || !logged || cloud.offline) return;
+  if (syEditing() || busy > 0) { SY.stale = true; syBar(); return; }               // never replace what someone is typing
+  SY.stale = false; try { await cloudLoad(); render(); toast('Updated: another user changed something.'); } catch (e) { }
+  syConflicts();
+}
+
+// Notice and review panel
+function syBar() {
+  let b = document.querySelector('#sybar');
+  const n = SY.q.length, c = SY.conf.length, bad = SY.failed.length;
+  if (!isCloud || !logged || !(n || c || bad || SY.stale)) { if (b) b.remove(); const p = document.querySelector('#sypanel'); if (p && !(n || c || bad)) p.remove(); return; }
+  if (!b) { b = document.createElement('button'); b.id = 'sybar'; b.className = 'g2'; b.style.cssText = 'position:fixed;right:12px;bottom:' + (cloud.offline ? '46' : '12') + 'px;z-index:98;padding:8px 12px;border-radius:20px;box-shadow:0 2px 8px #0003;background:#fff;border:1px solid #c9a227'; b.onclick = syPanel; document.body.appendChild(b); }
+  b.style.bottom = (cloud.offline ? '46' : '12') + 'px';
+  b.textContent = [n ? n + ' waiting to upload' : '', c ? c + ' to review' : '', bad ? bad + ' not saved' : '', SY.stale ? 'updated elsewhere' : ''].filter(Boolean).join(' · ');
+}
+const syWhat = (p) => { const m = SYV.exec(p); return m ? (m[1] ? m[1].replace(/s$/, '') : 'setting ' + m[3]) : p.includes('marks') ? 'marks' : p; };
+function syPanel() {
+  let p = document.querySelector('#sypanel'); if (p) { p.remove(); return; }
+  p = document.createElement('div'); p.id = 'sypanel'; p.style.cssText = 'position:fixed;right:12px;bottom:60px;z-index:99;width:min(520px,94vw);max-height:70vh;overflow:auto;background:#fff;border:1px solid #c9a227;border-radius:10px;box-shadow:0 6px 24px #0004;padding:14px';
+  const fld = (o) => Object.entries(o || {}).map(([k, v]) => `<div><b>${esc(k)}</b>: ${esc(typeof v == 'object' ? JSON.stringify(v).slice(0, 80) : String(v))}</div>`).join('');
+  p.innerHTML = `<div style="display:flex;justify-content:space-between"><h3 style="margin:0">Sync</h3><button class="g2" onclick="document.querySelector('#sypanel').remove()">Close</button></div>
+${SY.stale ? '<p class="sub">Another computer changed something while you were typing. <button onclick="syRefresh()">Refresh now</button></p>' : ''}
+${SY.q.length ? `<h4>Waiting to upload (${SY.q.length})</h4>${SY.q.map((o) => `<div class="sub">${esc(syWhat(o.path))}, ${esc(new Date(o.at).toLocaleString())}</div>`).join('')}` : ''}
+${SY.conf.length ? `<h4>Needs your decision (${SY.conf.length})</h4><p class="sub">Two people changed the same thing. Nothing was overwritten. Both versions are kept until you choose.</p>${SY.conf.map((k) => `<div style="border:1px solid #d6dde0;border-radius:8px;padding:8px;margin:6px 0"><b>${esc(k.entity.replace(/s$/, ''))}: ${esc(k.label || '')}</b> <span class="sub">${esc(k.by_name || '')}, ${esc(new Date(k.created_at).toLocaleString())}</span>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px"><div><div class="sub">Mine</div>${k.entity == 'config' ? esc((k.fields || []).join(', ')) : fld(k.mine)}</div><div><div class="sub">Theirs (saved)</div>${k.entity == 'config' ? 'Changed in: ' + esc((k.fields || []).join(', ')) : fld(k.currentTheirs || k.theirs)}</div></div>
+<div class="bar"><button onclick="syKeepMine('${k.id}')">Use mine</button><button class="g2" onclick="syKeepTheirs('${k.id}')">Keep theirs</button></div></div>`).join('')}` : ''}
+${SY.failed.length ? `<h4>Could not be saved (${SY.failed.length})</h4>${SY.failed.map((o, i) => `<div class="sub">${esc(syWhat(o.path))}: ${esc(o.error)} <button class="g2" onclick="syDrop(${i})">Dismiss</button></div>`).join('')}` : ''}
+${!SY.q.length && !SY.conf.length && !SY.failed.length ? '<p class="sub">Everything is in sync.</p>' : ''}`;
+  document.body.appendChild(p);
+}
+const syDrop = (i) => { SY.failed.splice(i, 1); syBar(); const p = document.querySelector('#sypanel'); if (p) { p.remove(); syPanel(); } };
+async function syRefresh() { SY.stale = false; try { await cloudLoad(); render(); } catch (e) { } syBar(); const p = document.querySelector('#sypanel'); if (p) p.remove(); }
+async function syDecide(id, mine) {
+  const k = SY.conf.find((x) => x.id === id); if (!k) return;
+  try {
+    if (mine) {
+      if (k.entity == 'config') await http('PUT', '/v1/config/' + k.entity_id, { value: k.mergedMine, baseVersion: k.currentVersion });
+      else await http('PATCH', '/v1/' + k.entity + '/' + k.entity_id, { ...k.mine, baseVersion: k.currentVersion });
+    }
+    await _http98('POST', '/v1/sync/conflicts/' + id + '/resolve', { choice: mine ? 'mine' : 'theirs' });
+    await syConflicts(); try { await cloudLoad(); render(); } catch (e) { } toast(mine ? 'Your version was saved.' : 'The other version was kept.');
+    const p = document.querySelector('#sypanel'); if (p) { p.remove(); if (SY.conf.length) syPanel(); }
+  } catch (e) { cerr(e); syConflicts(); }
+}
+const syKeepMine = (id) => syDecide(id, true), syKeepTheirs = (id) => syDecide(id, false);
+
+// A short "being edited" lock for screens that edit one record (the version check protects it either way).
+async function syLock(entity, id) { try { await _http98('POST', '/v1/sync/locks', { entity, id, device: syDevice() }); return { ok: true }; } catch (e) { return { ok: false, by: e.body && e.body.by, message: e.message }; } }
+const syUnlock = (entity, id) => _http98('DELETE', '/v1/sync/locks?entity=' + encodeURIComponent(entity) + '&id=' + encodeURIComponent(id)).catch(() => { });
 
 initDB();
 function render(keep){if(!logged){loginUI();return}persist();if(isPlat){buildNav();M.innerHTML=platUI();return}const m=MODS.find(x=>x[0]==cur)||MODS[0];buildNav();
