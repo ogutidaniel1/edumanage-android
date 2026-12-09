@@ -315,7 +315,7 @@ if(fin){DB.finance=fin.payments.map(p=>({id:p.id,ref:p.reference,date:String(p.r
 if(ap)DB.admissions=ap.map(a=>({id:a.id,ref:String(a.id).slice(0,8),applicant:a.applicant_name,grade:a.grade,docs:a.contact||'',status:cap(a.status)}));
 if(au)DB.audit=au.map(a=>({time:new Date(a.at).toLocaleString(),user:a.actor_role||'system',action:a.action+(a.entity?' ('+a.entity+')':'')}));
 const me=cloud.me;if(me.student){DB.students=[{id:me.student.id,adm:me.student.adm,name:me.student.name,cls:me.student.cls,guardian:'',phone:'',status:'Active'}];if(mine)DB.exams=mine.map(r=>({adm:me.student.adm,name:me.student.name,subject:r.unit,exam:r.term,marks:Number(r.score),status:'Approved'}));cloud.fees=P.has('results.read.own')?await http('GET','/v1/me/fees').catch(()=>null):null}
-if(sub){cloud.sub=sub;T.plan=cap(sub.plan_code)}{const cf=await http('GET','/v1/config').catch(()=>({}));DB.grading=cf.grading||[];DB.school=cf.school?[cf.school]:[];ensureDefaults();cloud.cf=cf}if(usr)cloud.users=usr;if(typeof cloudInstLoad=='function')await cloudInstLoad(cloud.cf||{});if(P.has('settings.manage')&&!cloud.plans.length)cloud.plans=await http('GET','/v1/plans',null,true)}
+if(sub){cloud.sub=sub;if(T)T.plan=cap(sub.plan_code)}{const cf=await http('GET','/v1/config').catch(()=>({}));DB.grading=cf.grading||[];DB.school=cf.school?[cf.school]:[];ensureDefaults();cloud.cf=cf}if(usr)cloud.users=usr;if(typeof cloudInstLoad=='function')await cloudInstLoad(cloud.cf||{});if(P.has('settings.manage')&&!cloud.plans.length)cloud.plans=await http('GET','/v1/plans',null,true)}
 const MODPERM={students:['students.read','students.read_dept'],admissions:['students.write'],academics:['academics.read'],exams:['marks.read','marks.enter'],finance:['finance.read'],mpesa:['finance.read'],reports:['reports.read'],audit:['audit.read'],settings:['settings.manage'],portal:['results.read.own']};
 const _cn=can;can=function(k){if(!isCloud)return _cn(k);if(k=='dashboard')return true;if(k=='archive')return false;const m=MODPERM[k];return m?m.some(p=>cloud.perms.has(p)):cloud.perms.has('users.manage')};
 const stu=a=>DB.students.find(s=>s.adm==String(a).trim()),cents=v=>Math.round(parseFloat(v)*100),fv=id=>($('#f_'+id)||{value:''}).value.trim();
@@ -2908,6 +2908,112 @@ cloudSettings = function () { return _cs99() + pwCard(); };
 const _po99 = portal;
 portal = function () { return _po99() + (isCloud && cloud.me && cloud.me.student ? pwCard() : ''); };
 
+// ===== Executive dashboard: coloured key figures, finance / students / HR panels, trends and what needs attention =====
+// Cloud mode shows real figures from the server (GET /v1/dashboard), limited to what the person may see. Local mode shows what this computer holds.
+(() => { const st = document.createElement('style'); st.textContent = `
+.dg-head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px;margin-bottom:12px}.dg-head h2{margin:0}
+.dg-chip{display:inline-block;background:#e9e3ff;color:#4b32c3;border-radius:6px;font:600 11px system-ui;padding:3px 8px;margin-left:8px;vertical-align:middle;text-transform:uppercase}
+.dg-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px;margin-bottom:14px}
+.dg-k{border-radius:10px;padding:12px 14px;color:#fff;cursor:pointer;min-height:70px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.dg-k small{font:600 10px system-ui;letter-spacing:.6px;text-transform:uppercase;opacity:.92}.dg-k b{font:700 19px system-ui;white-space:nowrap}
+.dg-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-bottom:14px}
+.dg-p{background:#fff;border:1px solid #e2e7ef;border-radius:12px;padding:14px;position:relative;overflow:hidden}.dg-p h3{margin:0 0 10px;display:flex;align-items:center;gap:8px;font-size:15px}
+.dg-ic{width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:15px}
+.dg-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px;margin:6px 0 10px}.dg-n{background:#f5f7fb;border-radius:8px;padding:8px;text-align:center}.dg-n b{display:block;font:700 17px system-ui}.dg-n span{font-size:11px;color:#5b6b85}
+.dg-bar{height:7px;background:#e8ecf3;border-radius:5px;overflow:hidden;margin:4px 0 8px}.dg-bar i{display:block;height:100%;border-radius:5px}
+.dg-row{display:flex;justify-content:space-between;font-size:12.5px;color:#334}.dg-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.dg-btns button{font-size:12px;padding:5px 9px}
+.dg-2{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:14px}@media(max-width:900px){.dg-2{grid-template-columns:1fr}}
+.dg-dark{background:linear-gradient(160deg,#1c1670,#2a1f8f);color:#fff;border:0}.dg-dark h3{color:#fff}.dg-it{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.14);font-size:13.5px}
+.dg-it:last-child{border:0}.dg-it button{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.25);font-size:11.5px;padding:4px 10px;white-space:nowrap}
+.dg-leg{display:flex;flex-direction:column;gap:5px;font-size:12.5px}.dg-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.dg-g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:14px}.dg-pie{display:flex;gap:18px;align-items:center;flex-wrap:wrap}`; document.head.appendChild(st); })();
+
+const DG = { d: null, wf: null, at: 0, loading: false, err: '', user: null };
+async function dgLoad(force) {
+  if (!isCloud || DG.loading) return; if (!force && DG.d && Date.now() - DG.at < 60000) return;
+  DG.loading = true;
+  try { DG.d = await http('GET', '/v1/dashboard'); try { DG.wf = await http('GET', '/v1/workflow/summary'); } catch { DG.wf = null; } DG.err = ''; } catch (e) { DG.err = e.message; }
+  DG.at = Date.now(); DG.loading = false; if (cur == 'dashboard') render();
+}
+function dgLocal() {
+  const n = (f) => DB.students.filter(f).length, cls = {};
+  DB.students.forEach((s) => { cls[s.cls || '-'] = (cls[s.cls || '-'] || 0) + 1; });
+  const att = DB.attendance.length ? Math.round(DB.attendance.filter((a) => a.status == 'Present').length / DB.attendance.length * 100) : null, fin = can('finance');
+  return { institution: { name: T ? T.name : '' }, students: { total: DB.students.length, newThisMonth: 0, inactive: n((s) => s.status && s.status != 'Active'), male: n((s) => /^m/i.test(s.gender || '')), female: n((s) => /^f/i.test(s.gender || '')), byClass: Object.entries(cls).map(([name, n]) => ({ name, n })).slice(0, 8), byDept: [] },
+    pendingApplications: DB.admissions.filter((a) => a.status == 'Pending').length,
+    fees: fin ? { collectedCents: Math.round(collected() * 100), expensesMonthCents: Math.round(spent() * 100), invoicedCents: 0, outstandingCents: 0, todayCents: 0, monthCents: Math.round(collected() * 100), owingStudents: 0, daily: [], monthly: [] } : undefined,
+    hr: { staff: DB.staff.length, teaching: 0, nonTeaching: DB.staff.length, joinedThisMonth: 0, leftThisYear: 0, attendancePct: att, leavePending: 0, awayToday: 0, byDept: [] } };
+}
+const dgK = (c) => KES(Number(c || 0) / 100);
+const dgPal = ['#4f46e5', '#0ea5a4', '#f59e0b', '#ef4444', '#8b5cf6', '#22c55e', '#0284c7', '#d946ef'];
+function dgPie(items) {
+  const tot = items.reduce((a, x) => a + x.n, 0); if (!tot) return '<p class="sub">No data yet.</p>';
+  let a0 = -Math.PI / 2; const R = 80, cx = 90, cy = 90;
+  const paths = items.map((x, i) => { const a1 = a0 + x.n / tot * 2 * Math.PI, big = a1 - a0 > Math.PI ? 1 : 0; const p = items.length == 1 ? `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${dgPal[i % 8]}"/>` : `<path d="M${cx} ${cy}L${cx + R * Math.cos(a0)} ${cy + R * Math.sin(a0)}A${R} ${R} 0 ${big} 1 ${cx + R * Math.cos(a1)} ${cy + R * Math.sin(a1)}Z" fill="${dgPal[i % 8]}" stroke="#fff" stroke-width="2"/>`; const m = (a0 + a1) / 2; const lab = x.n / tot > .08 ? `<text x="${cx + R * .62 * Math.cos(m)}" y="${cy + R * .62 * Math.sin(m) + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${Math.round(x.n / tot * 100)}%</text>` : ''; a0 = a1; return p + lab; }).join('');
+  return `<div class="dg-pie"><svg viewBox="0 0 180 180" width="180" height="180" role="img">${paths}</svg><div class="dg-leg">${items.map((x, i) => `<span><i style="background:${dgPal[i % 8]}"></i>${esc(x.name)} · ${x.n}</span>`).join('')}</div></div>`;
+}
+function dgArea(vals, labels) {
+  const w = 640, h = 220, pl = 46, pb = 26, mx = Math.max(...vals, 1), n = vals.length, X = (i) => pl + (n > 1 ? i * (w - pl - 10) / (n - 1) : 0), Y = (v) => h - pb - v / mx * (h - pb - 14);
+  const pts = vals.map((v, i) => `${X(i)},${Y(v)}`).join(' '), ticks = [0, .25, .5, .75, 1].map((f) => mx * f);
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img"><g font-size="10" fill="#6b7a90">${ticks.map((t) => `<line x1="${pl}" x2="${w - 10}" y1="${Y(t)}" y2="${Y(t)}" stroke="#eef1f6"/><text x="${pl - 6}" y="${Y(t) + 3}" text-anchor="end">${t >= 1e6 ? (t / 1e6).toFixed(1) + 'M' : t >= 1e3 ? Math.round(t / 1e3) + 'k' : Math.round(t)}</text>`).join('')}${labels.map((l, i) => i % Math.ceil(n / 8) == 0 ? `<text x="${X(i)}" y="${h - 8}" text-anchor="middle">${esc(l)}</text>` : '').join('')}</g>
+<polygon points="${X(0)},${h - pb} ${pts} ${X(n - 1)},${h - pb}" fill="rgba(79,70,229,.12)"/><polyline points="${pts}" fill="none" stroke="#4f46e5" stroke-width="2.5"/>${vals.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="3" fill="#4f46e5"/>`).join('')}</svg>`;
+}
+function dgAlerts(d) {
+  const a = [], wf = DG.wf;
+  if (wf && wf.inbox) a.push([`${wf.inbox} approval${wf.inbox > 1 ? 's' : ''} waiting for you`, 'Review', 'approvals']);
+  if (wf && wf.escalated) a.push([`${wf.escalated} request${wf.escalated > 1 ? 's' : ''} escalated`, 'Open', 'approvals']);
+  if (d.pendingApplications) a.push([`${d.pendingApplications} online application${d.pendingApplications > 1 ? 's' : ''} to review`, 'Open', 'admissions']);
+  if (d.fees && d.fees.owingStudents) a.push([`${d.fees.owingStudents} student${d.fees.owingStudents > 1 ? 's' : ''} with fees outstanding (${dgK(d.fees.outstandingCents)})`, 'View', 'finance']);
+  if (d.hr && d.hr.leavePending) a.push([`${d.hr.leavePending} leave request${d.hr.leavePending > 1 ? 's' : ''} pending`, 'Review', 'hr']);
+  if (d.failedEmails) a.push([`${d.failedEmails} email${d.failedEmails > 1 ? 's' : ''} could not be sent`, 'Settings', 'settings']);
+  return a;
+}
+function dashboardUI() {
+  if (isCloud && DG.user !== cloud.me.id) { DG.user = cloud.me.id; DG.d = null; DG.at = 0; }
+  if (isCloud) dgLoad(false);
+  const d = isCloud ? DG.d : dgLocal();
+  const hr = new Date().getHours(), greet = hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening';
+  const me = isCloud && cloud.me ? (cloud.me.fullName || cloud.me.full_name || cloud.me.name || String(cloud.me.email || '').split('@')[0]) : (user || '');
+  const inst = (d && d.institution && d.institution.name) || (T ? T.name : ''), rl = isCloud && cloud.me ? cloud.me.role : role;
+  const head = `<div class="dg-head"><div><h2>${greet}, ${esc(me)} <span class="dg-chip">${esc(String(rl || '').replace(/_/g, ' '))}</span></h2><p class="sub">${esc(inst)} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div>${isCloud ? '<button class="g2" onclick="dgLoad(true)">Refresh</button>' : ''}</div>`;
+  if (!d) return head + `<div class="card"><p class="sub">${DG.err ? esc(DG.err) : 'Loading your dashboard…'}</p></div>`;
+  const s = d.students, f = d.fees, h = d.hr, wf = DG.wf, kp = [];
+  const K = (label, val, bg, go2) => kp.push(`<div class="dg-k" style="background:${bg}" ${go2 ? `onclick="go('${go2}')"` : ''}><small>${label}</small><b>${val}</b></div>`);
+  if (s) K('Total students', s.total, 'linear-gradient(135deg,#0b1f4d,#1a2f6b)', 'students');
+  if (h) K('Total staff', h.staff, 'linear-gradient(135deg,#0f766e,#14a39a)', 'hr');
+  if (h) K('Staff attendance', h.attendancePct == null ? '—' : h.attendancePct + '%', 'linear-gradient(135deg,#ea7a1a,#f5a259)', 'hr');
+  if (f) K('Collected today', dgK(f.todayCents), 'linear-gradient(135deg,#d6455d,#ef7a8c)', 'finance');
+  if (f) K('Fees due', dgK(f.outstandingCents), 'linear-gradient(135deg,#7f1d1d,#b4232a)', 'finance');
+  if (f) K('Income this month', dgK(f.monthCents), 'linear-gradient(135deg,#5b21b6,#7c3aed)', 'finance');
+  if (wf) K('Pending approvals', wf.inbox || 0, 'linear-gradient(135deg,#a8742a,#d1a054)', 'approvals');
+  else if (h) K('Leave pending', h.leavePending, 'linear-gradient(135deg,#a8742a,#d1a054)', 'hr');
+  const kpis = `<div class="dg-kpis">${kp.join('')}</div>`;
+  const pct = f && f.invoicedCents ? Math.round(f.collectedCents / f.invoicedCents * 100) : 0;
+  const fin = f ? `<div class="dg-p"><h3><span class="dg-ic" style="background:#ef4444">₭</span>Fees &amp; Finance</h3><div class="dg-nums"><div class="dg-n"><b>${dgK(f.invoicedCents)}</b><span>Invoiced</span></div><div class="dg-n"><b style="color:#16a34a">${dgK(f.collectedCents)}</b><span>Collected</span></div><div class="dg-n"><b style="color:#dc2626">${dgK(f.outstandingCents)}</b><span>Outstanding</span></div></div>
+<div class="dg-row"><span>Collection progress</span><b>${pct}%</b></div><div class="dg-bar"><i style="width:${pct}%;background:#16a34a"></i></div>
+<div class="dg-row"><span>Expenses paid this month</span><b>${dgK(f.expensesMonthCents)}</b></div><div class="dg-row"><span>Students owing</span><b>${f.owingStudents}</b></div>
+<div class="dg-btns"><button class="g2" onclick="go('finance')">Collect fees</button><button class="g2" onclick="go('fees')">Fee structures</button>${can('acct') ? '<button class="g2" onclick="go(\'acct\')">Accounts</button>' : ''}</div></div>` : '';
+  const tg = s ? s.male + s.female : 0, mp = tg ? Math.round(s.male / tg * 100) : 0;
+  const stu = s ? `<div class="dg-p"><h3><span class="dg-ic" style="background:#0284c7">🎓</span>Student Information</h3><div class="dg-nums"><div class="dg-n"><b>${s.total}</b><span>Total</span></div><div class="dg-n"><b style="color:#16a34a">${s.newThisMonth}</b><span>New this month</span></div><div class="dg-n"><b style="color:#dc2626">${s.inactive}</b><span>Not active</span></div></div>
+<div class="dg-row"><span>Male ${s.male}</span><b>${tg ? mp : 0}%</b></div><div class="dg-bar"><i style="width:${mp}%;background:#2563eb"></i></div><div class="dg-row"><span>Female ${s.female}</span><b>${tg ? 100 - mp : 0}%</b></div><div class="dg-bar"><i style="width:${tg ? 100 - mp : 0}%;background:#e11d48"></i></div>
+<div class="dg-btns">${hasPerm('admissions.create') || !isCloud ? '<button class="g2" onclick="go(\'admit\')">Student admission</button>' : ''}<button class="g2" onclick="go('students')">Student list</button></div></div>` : '';
+  const hrp = h ? `<div class="dg-p"><h3><span class="dg-ic" style="background:#16a34a">👥</span>Human Resource</h3><div class="dg-nums"><div class="dg-n"><b>${h.teaching}</b><span>Teaching</span></div><div class="dg-n"><b>${h.nonTeaching}</b><span>Non-teaching</span></div><div class="dg-n"><b style="color:#16a34a">${h.joinedThisMonth}</b><span>Joined</span></div><div class="dg-n"><b style="color:#dc2626">${h.leftThisYear}</b><span>Left this year</span></div></div>
+<div class="dg-row"><span>Staff attendance today</span><b>${h.attendancePct == null ? 'not marked' : h.attendancePct + '%'}</b></div><div class="dg-bar"><i style="width:${h.attendancePct || 0}%;background:#f59e0b"></i></div>
+<div class="dg-row"><span>On leave today</span><b>${h.awayToday}</b></div><div class="dg-row"><span>Leave awaiting approval</span><b>${h.leavePending}</b></div>
+<div class="dg-btns"><button class="g2" onclick="go('hr')">Staff &amp; attendance</button></div></div>` : '';
+  const al = dgAlerts(d);
+  const attn = `<div class="dg-p dg-dark"><h3>⚡ Needs your attention</h3>${al.length ? al.map((a) => `<div class="dg-it"><span>${esc(a[0])}</span><button onclick="go('${a[2]}')">${a[1]}</button></div>`).join('') : '<p style="opacity:.8;font-size:13.5px">Nothing is waiting. Fee collection, approvals, applications and leave are all up to date.</p>'}</div>`;
+  const trend = f && f.daily && f.daily.length ? `<div class="dg-p"><h3>📈 Fee collection · last 15 days</h3>${dgArea(f.daily.map((x) => x.cents / 100), f.daily.map((x) => x.label))}</div>` : '';
+  const pies = [];
+  if (h && h.byDept.length) pies.push(`<div class="dg-p"><h3>Staff by department</h3>${dgPie(h.byDept)}</div>`);
+  else if (s && s.byClass.length) pies.push(`<div class="dg-p"><h3>Students by class</h3>${dgPie(s.byClass)}</div>`);
+  if (s && s.byDept.length) pies.push(`<div class="dg-p"><h3>Students by department</h3>${dgPie(s.byDept)}</div>`);
+  if (f && f.monthly && f.monthly.length) pies.push(`<div class="dg-p"><h3>Fee collection by month (KES thousands)</h3>${bars(f.monthly.map((x) => x.label), f.monthly.map((x) => Math.round(x.cents / 100000)))}</div>`);
+  const grid2 = trend || al.length || true ? `<div class="${trend ? 'dg-2' : ''}">${trend}${attn}</div>` : '';
+  return head + kpis + `<div class="dg-3">${fin}${stu}${hrp}</div>` + grid2 + (pies.length ? `<div class="dg-g2">${pies.join('')}</div>` : '');
+}
+dash = function () { return (DB.students.length ? '' : onboard()) + dashboardUI(); };
+
 // ===== One identity, online and offline =====
 // The account lives in the cloud. After a person signs in online, this device keeps an ENCRYPTED copy of their access (roles, permissions)
 // and of the data they last saw, locked with their own password. Without internet they can sign in with the same credentials and use what they
@@ -3095,7 +3201,7 @@ async function accountSave() {
 }
 
 // Settings: the institution's own outgoing email (its own domain) and the log of what was sent.
-const EML = { loaded: false, s: null, log: [], msg: '' };
+const EML = { loaded: false, s: null, log: [], msg: '', dns: null };
 const _csEml = cloudSettings;
 cloudSettings = function () { return _csEml() + (isCloud && hasPerm('settings.manage') ? emlUI() : ''); };
 async function emlLoad() {
@@ -3112,6 +3218,7 @@ function emlUI() {
 ${f('em_fname', 'Sender name', s.fromName, 'placeholder="Your School"')}${f('em_from', 'Sender address', s.fromEmail, 'placeholder="info@yourschool.ac.ke"')}${f('em_reply', 'Reply-to (optional)', s.replyTo)}</div>
 <div style="display:flex;gap:16px;margin-top:8px"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="em_secure" ${s.secure ? 'checked' : ''}>Secure connection (SSL/TLS, port 465)</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="em_on" ${s.enabled ? 'checked' : ''}>Sending is on</label></div>
 <div class="bar"><button onclick="emlSave()">Save email settings</button><input id="em_to" placeholder="Send a test to (your email)" style="width:240px"><button class="g2" onclick="emlTest()">Send test email</button></div><p class="sub">${esc(EML.msg)}</p>
+<div class="bar"><input id="em_sel" placeholder="DKIM selector (optional)" style="width:200px"><button class="g2" onclick="emlDns()">Check domain setup (SPF, DKIM, DMARC)</button></div>${emlDnsUI()}
 ${log ? `<table><tr><th>When</th><th>To</th><th>Subject</th><th>Result</th><th></th></tr>${log}</table>` : ''}</div>`;
 }
 const emlV = (id) => (($('#' + id) || {}).value || '').trim();
@@ -3128,6 +3235,13 @@ async function emlTest() {
   catch (e) { EML.msg = e.message; render(); }
 }
 async function emlAct(what, id) { try { await http('POST', '/v1/mail-log/' + id + '/' + what); EML.msg = what == 'retry' ? 'Queued for another try.' : 'A new copy is queued.'; await emlLoad(); } catch (e) { EML.msg = e.message; render(); } }
+
+function emlDnsUI() {
+  const d = EML.dns; if (!d) return '';
+  const row = (name, x, ok) => `<tr><td>${name}</td><td><span class="pill" style="${ok ? 'background:#e3f4e8;color:#1b7a3a' : 'background:#fde7e7;color:#b3261e'}">${ok ? 'Found' : x.checked === false ? 'Not checked' : 'Missing'}</span></td><td class="sub">${esc(x.advice)}</td></tr>`;
+  return `<table style="margin-top:8px"><tr><th colspan="3">Domain: ${esc(d.domain)}</th></tr>${row('SPF', d.spf, d.spf.found)}${row('DKIM', d.dkim, d.dkim.found)}${row('DMARC', d.dmarc, d.dmarc.found)}</table><p class="sub">These checks show whether the records exist. They cannot confirm that your mail provider signs your mail.</p>`;
+}
+async function emlDns() { try { EML.dns = await http('GET', '/v1/mail-settings/dns-check?selector=' + encodeURIComponent(emlV('em_sel'))); EML.msg = ''; } catch (e) { EML.dns = null; EML.msg = e.message; } render(); }
 
 // ===== Student portal and school website (cloud) =====
 // Students are ordinary users of the one identity system. The Super Admin decides which services exist and which details are shown,
@@ -3418,8 +3532,8 @@ function wfTable(rows, empty) {
   return `<div class="card tw"><table><tr><th>Ref</th><th>Request</th><th>Process</th><th>Amount</th><th>From</th><th>Status</th><th></th></tr>${rows.map((r) => `<tr><td>${esc(r.ref)}</td><td>${esc(r.title)}</td><td>${esc(WFP[r.process] || r.process)}</td><td>${r.amountCents ? KES(r.amountCents / 100) : ''}</td><td>${esc(r.requestedByName || '')}</td><td>${wfStat(r.status)}${r.status == 'pending' ? ' <span class="sub">' + esc(r.stepName || '') + (r.escalated ? ' · escalated' : '') + '</span>' : ''}</td><td><button class="g2" onclick="wfOpen('${r.id}')">${r.canAct ? 'Review' : 'Open'}</button></td></tr>`).join('') || `<tr><td colspan="7" class="sub">${esc(empty)}</td></tr>`}</table></div>`;
 }
 function wfNew() {
-  const on = (WF.defs?.definitions || []).filter((d) => d.enabled);
-  return `<div class="card"><h3>New approval request</h3><p class="sub">The request goes to the first approver for the process you choose and follows the steps your institution has set.</p>${on.length ? `<div class="fg"><label>Process<select id="wf_p">${on.map((d) => `<option value="${esc(d.process)}">${esc(d.name)}</option>`).join('')}</select></label><label>Title<input id="wf_t" maxlength="160"></label><label>Amount (KES, if any)<input id="wf_a" inputmode="decimal"></label></div><label style="display:block;margin-top:8px">Details<textarea id="wf_d" rows="3" style="width:100%"></textarea></label><div class="bar"><button onclick="wfSubmit()">Send for approval</button></div>` : '<p class="sub">No approval process is switched on yet. Ask the Super Admin to switch one on under Workflow settings.</p>'}</div>`;
+  const on = (WF.defs?.definitions || []).filter((d) => d.enabled && d.canStart);
+  return `<div class="card"><h3>New approval request</h3><p class="sub">The request goes to the first approver for the process you choose and follows the steps your institution has set.</p>${on.length ? `<div class="fg"><label>Process<select id="wf_p">${on.map((d) => `<option value="${esc(d.process)}">${esc(d.name)}</option>`).join('')}</select></label><label>Title<input id="wf_t" maxlength="160"></label><label>Amount (KES, if any)<input id="wf_a" inputmode="decimal"></label></div><label style="display:block;margin-top:8px">Details<textarea id="wf_d" rows="3" style="width:100%"></textarea></label><div class="bar"><button onclick="wfSubmit()">Send for approval</button></div>` : '<p class="sub">Nothing is available for your role. Ask the Super Admin which approval processes you may raise, or to switch one on under Workflow settings.</p>'}</div>`;
 }
 function wfDelegate() {
   const users = (WF.defs?.users || []).filter((u) => u.id != cloud.me.id), today = new Date().toISOString().slice(0, 10);
@@ -3434,6 +3548,7 @@ function wfEditOpen(p) { const d = WF.defs.definitions.find((x) => x.process == 
 function wfEditRead() {
   const e = WF.edit, v = (id) => ($('#' + id) || {}).value;
   e.enabled = !!($('#wfe_on') || {}).checked; e.reasons = String(v('wfe_reasons') || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const sel = $('#wfe_starters'); if (sel) e.starters = [...sel.selectedOptions].map((o) => o.value);
   e.steps = e.steps.map((s, i) => { const t = v('wfs_t' + i) || s.approver.type; return { name: v('wfs_n' + i) || s.name, approver: { type: t, value: t == 'hod' ? null : v('wfs_v' + i) || null }, minCents: Math.round(Number(v('wfs_m' + i) || 0) * 100), escalateAfterHours: v('wfs_h' + i) ? +v('wfs_h' + i) : null, escalateTo: v('wfs_x' + i) || null }; });
 }
 function wfStepAdd() { wfEditRead(); WF.edit.steps.push({ name: 'New step', approver: { type: 'role', value: 'principal' }, minCents: 0, escalateAfterHours: 72, escalateTo: 'admin' }); render(); }
@@ -3442,7 +3557,7 @@ function wfStepMove(i, d) { wfEditRead(); const s = WF.edit.steps, j = i + d; if
 function wfStepType() { wfEditRead(); WF.edit.steps.forEach((s) => { if (s.approver.type == 'role' && !WF.defs.roles.includes(s.approver.value)) s.approver.value = WF.defs.roles[0]; if (s.approver.type == 'user' && !WF.defs.users.some((u) => u.id == s.approver.value)) s.approver.value = WF.defs.users[0] && WF.defs.users[0].id; }); render(); }
 async function wfEditSave() {
   wfEditRead();
-  try { await http('PUT', '/v1/workflow/definitions/' + WF.edit.process, { enabled: WF.edit.enabled, steps: WF.edit.steps, reasons: WF.edit.reasons }); WF.defs = null; WF.edit = null; WF.msg = 'Workflow saved.'; toast(WF.msg); wfLoad(); } catch (e) { WF.msg = e.message; render(); }
+  try { await http('PUT', '/v1/workflow/definitions/' + WF.edit.process, { enabled: WF.edit.enabled, steps: WF.edit.steps, reasons: WF.edit.reasons, starters: WF.edit.starters || [] }); WF.defs = null; WF.edit = null; WF.msg = 'Workflow saved.'; toast(WF.msg); wfLoad(); } catch (e) { WF.msg = e.message; render(); }
 }
 function wfDesign() {
   if (WF.edit) {
@@ -3456,6 +3571,7 @@ ${s.approver.type == 'role' ? `<select id="wfs_v${i}">${roles.map((r) => `<optio
     return `<div class="card tw"><h3>${esc(WFP[e.process] || e.name)}</h3><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="wfe_on" ${e.enabled ? 'checked' : ''}>This approval process is switched on</label>
 <table style="margin-top:8px"><tr><th>#</th><th>Step</th><th>Who approves</th><th>Only when amount is at least (KES)</th><th>Escalate after (hours)</th><th>Escalate to</th><th></th></tr>${rows}</table>
 <div class="bar"><button class="g2" onclick="wfStepAdd()">Add a step</button></div>
+<label style="display:block;margin-top:8px">Who can raise this request (hold Ctrl or Cmd to choose several; choose none to allow any member of staff)<select id="wfe_starters" multiple size="6" style="width:100%">${roles.map((r) => `<option value="${esc(r)}" ${(e.starters || []).includes(r) ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
 <label style="display:block;margin-top:8px">Rejection reasons people can choose from (one per line)<textarea id="wfe_reasons" rows="4" style="width:100%">${esc((e.reasons || []).join('\n'))}</textarea></label>
 <div class="bar"><button onclick="wfEditSave()">Save workflow</button><button class="g2" onclick="WF.edit=null;render()">Cancel</button></div></div>`;
   }
