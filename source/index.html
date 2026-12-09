@@ -343,7 +343,7 @@ const _tb2=table;table=function(k,m){const h=_tb2(k,m);return isCloud&&k=='finan
 const _gr=genReport;genReport=function(n){if(isCloud&&/defaulters/i.test(n)){if(!cloud.sum){toast('You do not have access to financial reports.');return}printDoc('Fee defaulters report',htmlT(['Adm no','Student','Invoiced','Paid','Balance'],cloud.sum.balances.filter(b=>b.balance>0).map(b=>[esc(b.admission_no),esc(b.full_name),KES(b.invoiced/100),KES(b.paid/100),KES(b.balance/100)])));return}_gr(n)};
 const _mp=mpesa;mpesa=function(){if(!isCloud)return _mp();return `<h2>M-Pesa Payments</h2><p class="sub">Payments reach EduManage automatically. Each M-Pesa receipt is recorded once.</p><div class="note">Tell Safaricom to send payment confirmations to your confirmation URL. ${cloud.cb?'It is: <b>'+esc(cloud.cb)+'</b>':'It was shown once when the institution was registered.'} Parents pay to your paybill with the admission number as the account number.</div><div class="card tw"><table><tr><th>Receipt</th><th>Date</th><th>Account</th><th>Amount</th></tr>${DB.finance.filter(f=>f.via=='mpesa').map(f=>`<tr><td>${esc(f.ref)}</td><td>${f.date}</td><td>${esc(f.payer)}</td><td>${KES(f.amount)}</td></tr>`).join('')}</table></div>`};
 const _pt2=portal;portal=function(){if(!isCloud)return _pt2();const s=cloud.me.student;if(!s)return '<h2>Student &amp; Parent Portal</h2><p class="sub">No student record is linked to your account. Ask the school office.</p>';const f=cloud.fees||{invoicedCents:0,paidCents:0,balanceCents:0};return `<h2>Student &amp; Parent Portal</h2><p class="sub">${esc(s.name)} · ${esc(s.adm)}</p><div class="bar"><button class="g2" onclick="reportCard('${esc(s.adm)}')">Print report card</button><button class="g2" onclick="transcript('${esc(s.adm)}')">Print transcript</button></div><div class="grid"><div class="card stat"><b>${esc(s.cls)}</b><span>Class</span></div><div class="card stat"><b>${KES(f.invoicedCents/100)}</b><span>Fees invoiced</span></div><div class="card stat"><b>${KES(f.paidCents/100)}</b><span>Fees paid</span></div><div class="card stat"><b style="color:var(--rd)">${KES(f.balanceCents/100)}</b><span>Balance</span></div></div><div class="card tw"><h3>Results</h3><table><tr><th>Subject</th><th>Term</th><th>Marks</th><th>Grade</th></tr>${DB.exams.map(e=>`<tr><td>${esc(e.subject)}</td><td>${esc(e.exam)}</td><td>${e.marks}</td><td>${grade(e.marks)}</td></tr>`).join('')||'<tr><td colspan="4">No approved results yet.</td></tr>'}</table></div>`};
-function cloudSettings(){const P=cloud.perms,s=cloud.sub;return `<h2>Settings</h2><p class="sub">Connected to ${esc(cloud.url)} as ${esc(cloud.me.email)} (${esc(cloud.me.role)})</p>${cloud.cb?`<div class="note">M-Pesa confirmation URL for Safaricom (shown once, copy it now): <b>${esc(cloud.cb)}</b></div>`:''}${P.has('users.manage')?`<div class="card tw"><h3>Users</h3><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr>${cloud.users.map(u=>`<tr><td>${esc(u.full_name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${u.active?'Active':'Disabled'}</td></tr>`).join('')}</table><div class="form" style="margin-top:12px"><input id="un" placeholder="Full name"><input id="ue" placeholder="Email"><select id="ur">${['lecturer','registrar','admissions_officer','accountant','finance_officer','principal','hod','academic_hod','staff','system_admin','admin','student','parent'].map(r=>`<option>${r}</option>`).join('')}</select><input id="up" type="password" placeholder="Password (10+ characters)"><input id="us" placeholder="Admission no (students and parents)"><button onclick="cloudAddUser()">Add user</button></div></div>`:''}${P.has('settings.manage')&&s?`<div class="card" style="margin-top:14px"><h3>Subscription <span class="pill">${esc(cap(s.plan_code))}</span></h3><p class="sub">${s.lifetime?'Lifetime plan: paid once, never expires.':'Status: '+esc(s.status)+(s.trial_ends?' · trial ends '+esc(String(s.trial_ends).slice(0,10)):'')}</p>${s.lifetime?'':`<div class="form"><input id="ph" placeholder="M-Pesa number 2547XXXXXXXX"><select id="pl">${cloud.plans.map(p=>`<option value="${p.code}">${esc(p.name)} · ${KES(p.price_cents/100)}${p.billing=='one_time'?' once':' per month'}</option>`).join('')}</select><button onclick="cloudPay()">Pay with M-Pesa</button><button class="g2" onclick="act(()=>Promise.resolve(),'Status refreshed')">Refresh status</button></div>`}</div><div class="card" style="margin-top:14px"><h3>Website API key</h3><p class="sub">Lets your school website send admission applications. The key is shown once.</p>${cloud.key?`<pre>${esc(cloud.key)}</pre>`:''}<div class="form"><input id="kn" placeholder="Key name, e.g. Website"><input id="ko" placeholder="Website address, e.g. https://www.yourschool.com"><button onclick="cloudKey()">Create key</button></div></div>`:''}`}
+function cloudSettings(){const P=cloud.perms,s=cloud.sub;return `<h2>Settings</h2><p class="sub">Connected to ${esc(cloud.url)} as ${esc(cloud.me.email)} (${esc(cloud.me.role)})</p>${cloud.cb?`<div class="note">M-Pesa confirmation URL for Safaricom (shown once, copy it now): <b>${esc(cloud.cb)}</b></div>`:''}${P.has('users.manage')?`<div class="card tw"><h3>Users</h3><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr>${cloud.users.map(u=>`<tr><td>${esc(u.full_name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${u.active?'Active':'Disabled'}</td></tr>`).join('')}</table><div class="form" style="margin-top:12px"><input id="un" placeholder="Full name"><input id="ue" placeholder="Email"><select id="ur">${['lecturer','registrar','admissions_officer','accountant','finance_officer','principal','hod','academic_hod','staff','system_admin','admin','student','parent'].map(r=>`<option>${r}</option>`).join('')}</select><input id="up" type="password" placeholder="Password (10+ characters)"><input id="us" placeholder="Admission no (students and parents)"><button onclick="cloudAddUser()">Add user</button></div></div>`:''}${P.has('settings.manage')&&s?`<div class="card" style="margin-top:14px"><h3>Subscription <span class="pill">${esc(cap(s.plan_code))}</span></h3><p class="sub">${s.lifetime?'Lifetime plan: paid once, never expires.':'Status: '+esc(s.status)+(s.trial_ends?' · trial ends '+esc(String(s.trial_ends).slice(0,10)):'')}</p>${s.lifetime?'':`<div class="bar"><button onclick="go('billing')">Pay or renew with M-Pesa</button></div>`}</div><div class="card" style="margin-top:14px"><h3>Website API key</h3><p class="sub">Lets your school website send admission applications. The key is shown once.</p>${cloud.key?`<pre>${esc(cloud.key)}</pre>`:''}<div class="form"><input id="kn" placeholder="Key name, e.g. Website"><input id="ko" placeholder="Website address, e.g. https://www.yourschool.com"><button onclick="cloudKey()">Create key</button></div></div>`:''}`}
 function cloudAddUser(){const a=$('#us').value.trim(),s=a?stu(a):null;if(a&&!s){toast('No student has that admission number.');return}act(()=>http('POST','/v1/users',{email:$('#ue').value.trim(),fullName:$('#un').value.trim(),role:$('#ur').value,password:$('#up').value,studentId:s?s.id:undefined}),'User added')}
 function cloudPay(){act(async()=>{const r=await http('POST','/v1/subscription/checkout',{plan:$('#pl').value,phone:$('#ph').value.trim()});toast(r.message)},null)}
 function cloudKey(){act(async()=>{const r=await http('POST','/v1/api-keys',{name:$('#kn').value.trim()||'Website',scopes:['admissions:create'],allowedOrigin:$('#ko').value.trim()||undefined});cloud.key=r.key},'API key created. Copy it now.')}
@@ -2907,6 +2907,94 @@ cloudSettings = function () { return _cs99() + pwCard(); };
 // Students cannot open Settings, so the student portal carries the card too (their first password is their ID or birth certificate number)
 const _po99 = portal;
 portal = function () { return _po99() + (isCloud && cloud.me && cloud.me.student ? pwCard() : ''); };
+
+// ===== Subscription and billing: pay or renew by M-Pesa, follow the payment, and see the history =====
+MODS.splice(MODS.findIndex((m) => m[0] == 'audit'), 0, ['billing', 'Subscription', 0, 'Your plan, renewal date, M-Pesa payment and payment history']);
+groups.billing = 'Approvals and workflows';
+NEWMOD.billing = ['settings.manage'];
+const BL = { user: null, list: null, live: false, plan: null, cur: null, busy: false, msg: '', timer: null, loading: false };
+const blDate = (d) => (d ? String(d).slice(0, 10) : '');
+const blStat = (s) => `<span class="pill" style="${s == 'paid' ? 'background:#e3f4e8;color:#1b7a3a' : s == 'pending' ? '' : 'background:#fde7e7;color:#b3261e'}">${esc(s == 'paid' ? 'Paid' : s == 'pending' ? 'Waiting for phone' : s == 'expired' ? 'Expired' : 'Not paid')}</span>`;
+async function blLoad() {
+  if (!isCloud) return;
+  try { const r = await http('GET', '/v1/subscription/payments'); BL.list = r.payments; BL.live = r.mpesaLive; cloud.sub = await http('GET', '/v1/subscription'); }
+  catch (e) { BL.msg = e.message || 'Could not load payments'; BL.list = BL.list || []; }
+  if (cur == 'billing') render();
+}
+function blPoll() {
+  clearTimeout(BL.timer);
+  if (!BL.cur || BL.cur.status != 'pending' || cur != 'billing') return;
+  BL.timer = setTimeout(async () => {
+    try { BL.cur = await http('GET', '/v1/subscription/payments/' + BL.cur.id); } catch (e) { BL.msg = e.message; }
+    if (BL.cur && BL.cur.status != 'pending') { await blLoad(); toast(BL.cur.status == 'paid' ? 'Payment received. Thank you.' : 'The payment was not completed.'); }
+    if (cur == 'billing') render();
+    blPoll();
+  }, 4000);
+}
+async function blPay() {
+  const phone = $('#bl_ph').value.trim(), plan = BL.plan;
+  if (!plan) { toast('Choose a plan first.'); return; }
+  BL.busy = true; BL.msg = ''; render();
+  try {
+    const r = await http('POST', '/v1/subscription/checkout', { plan, phone });
+    BL.cur = { id: r.id, status: 'pending', plan: r.plan, amountCents: r.amountCents, phone: r.phone };
+    blPoll();
+  } catch (e) { BL.msg = e.message || 'The payment could not be started'; }
+  BL.busy = false; render();
+}
+function blPick(c) { BL.plan = c; render(); }
+function blDone() { BL.cur = null; BL.msg = ''; render(); }
+function billingUI() {
+  if (!isCloud) return '<h2>Subscription</h2><div class="note">Subscriptions are managed on the cloud server. Sign in to your institution\'s cloud account.</div>';
+  if (BL.user !== cloud.me.id) Object.assign(BL, { user: cloud.me.id, list: null, cur: null, plan: null, msg: '' });
+  if (!BL.list && !BL.loading) { BL.loading = true; blLoad().finally(() => { BL.loading = false; }); }
+  const s = cloud.sub || {}, plans = cloud.plans || [];
+  if (!BL.plan && plans.length) BL.plan = s.plan_code && plans.some((p) => p.code == s.plan_code) ? s.plan_code : plans[0].code;
+  const days = s.current_period_end ? Math.ceil((new Date(blDate(s.current_period_end)) - new Date(new Date().toISOString().slice(0, 10))) / 864e5) : null;
+  const state = s.lifetime ? 'Lifetime plan: paid once, never expires.'
+    : s.status == 'trial' ? `Free trial${s.trial_ends ? ' until ' + blDate(s.trial_ends) : ''}.`
+    : s.status == 'active' ? `Active${s.current_period_end ? ' until ' + blDate(s.current_period_end) + (days != null ? (days >= 0 ? ` (${days} day${days == 1 ? '' : 's'} left)` : ' (ended)') : '') : ''}.` : 'Not active.';
+  const head = `<div class="card"><h3>${esc(s.name || cap(s.plan_code || ''))} plan <span class="pill">${esc(cap(s.status || ''))}</span></h3><p class="sub">${esc(state)} ${s.custom_price ? 'Your institution has a special amount of ' + KES(s.price_cents / 100) + '.' : ''}</p></div>`;
+  let pay = '';
+  if (s.lifetime) pay = '';
+  else if (BL.cur) {
+    const c = BL.cur, p = c.status == 'pending';
+    pay = `<div class="card" style="margin-top:14px;border:2px solid ${c.status == 'paid' ? '#067647' : p ? '#1f5fd1' : '#b3261e'}"><h3>${p ? 'Check your phone' : c.status == 'paid' ? 'Payment received' : 'Payment not completed'}</h3>
+      <p>${p ? `An M-Pesa prompt for <b>${KES(c.amountCents / 100)}</b> was sent to <b>${esc(c.phone)}</b>. Enter your M-Pesa PIN to approve. This page updates by itself.`
+        : c.status == 'paid' ? `Receipt <b>${esc(c.receipt || 'confirming…')}</b>. Your subscription${c.periodEnd ? ' now runs until <b>' + blDate(c.periodEnd) + '</b>' : ' is active'}.`
+        : esc(c.reason || 'Nothing was charged.')}</p><div class="bar"><button class="g2" onclick="blDone()">${p ? 'Hide' : 'Close'}</button>${!p && c.status != 'paid' ? '<button onclick="blDone()">Try again</button>' : ''}</div></div>`;
+  } else if (!BL.live) {
+    pay = '<div class="note" style="margin-top:14px">Online M-Pesa payment is not switched on for this server yet. Ask EduManage to activate your subscription, or try again later.</div>';
+  } else {
+    pay = `<div class="card" style="margin-top:14px"><h3>Pay or renew</h3><p class="sub">Pick a plan, enter the Safaricom number to charge, and approve the prompt on that phone. Renewing early keeps the days you have left.</p>
+      <div class="grid">${plans.map((p) => `<div class="card stat" style="cursor:pointer;${BL.plan == p.code ? 'border:2px solid #1f5fd1' : ''}" onclick="blPick('${p.code}')"><b>${esc(p.name)}</b><span>${KES(p.price_cents / 100)}${p.billing == 'one_time' ? ' once' : ' per month'}${p.student_limit ? ' · up to ' + p.student_limit + ' students' : ' · unlimited students'}</span></div>`).join('')}</div>
+      <div class="form" style="margin-top:12px"><input id="bl_ph" placeholder="M-Pesa number, e.g. 0712 345 678" value=""><button ${BL.busy ? 'disabled' : ''} onclick="blPay()">${BL.busy ? 'Sending…' : 'Pay with M-Pesa'}</button></div></div>`;
+  }
+  const rows = (BL.list || []).map((p) => `<tr><td>${esc(String(p.createdAt).slice(0, 16).replace('T', ' '))}</td><td>${esc(p.planName)}</td><td>${KES(p.amountCents / 100)}</td><td>${blStat(p.status)}${p.status == 'failed' || p.status == 'expired' ? '<div style="color:var(--mu);font-size:12px">' + esc(p.reason || '') + '</div>' : ''}</td><td>${esc(p.receipt || '')}</td><td>${p.periodEnd ? 'to ' + esc(blDate(p.periodEnd)) : ''}</td></tr>`).join('');
+  const hist = `<div class="card tw" style="margin-top:14px"><h3>Payment history</h3>${BL.list == null ? '<p class="sub">Loading…</p>' : rows ? `<table><tr><th>When</th><th>Plan</th><th>Amount</th><th>Status</th><th>M-Pesa receipt</th><th>Covers</th></tr>${rows}</table>` : '<p class="sub">No payments yet.</p>'}</div>`;
+  return `<h2>Subscription</h2><p class="sub">Your EduManage plan. Payments go to EduManage, not to your school's own M-Pesa account.</p>${BL.msg ? `<div class="note" style="border-color:#b3261e">${esc(BL.msg)}</div>` : ''}${head}${pay}${hist}`;
+}
+// The platform owner sees every institution's subscription payments.
+const PAY = { rows: null, tot: null, loading: false, f: '' };
+async function payLoad() {
+  PAY.loading = true;
+  try { const r = await http('GET', '/v1/platform/payments' + (PAY.f ? '?status=' + PAY.f : '')); PAY.rows = r.payments; PAY.tot = r.totals; } catch (e) { PAY.rows = PAY.rows || []; }
+  PAY.loading = false; if (isPlat) render();
+}
+function payFilter(v) { PAY.f = v; PAY.rows = null; render(); }
+const _pu99b = platUI;
+platUI = function () {
+  const h = _pu99b();
+  if (!isCloud || !isPlat) return h;
+  if (!PAY.rows && !PAY.loading) payLoad();
+  const t = PAY.tot || { paidCents: 0, monthCents: 0, pending: 0, failed: 0 };
+  const rows = (PAY.rows || []).slice(0, 40).map((p) => `<tr><td>${esc(String(p.createdAt).slice(0, 16).replace('T', ' '))}</td><td>${esc(p.institution)}</td><td>${esc(p.planName)}</td><td>${KES(p.amountCents / 100)}</td><td>${blStat(p.status)}</td><td>${esc(p.receipt || '')}</td><td>${esc(p.phone)}</td></tr>`).join('');
+  return h + `<div class="card tw" style="margin-top:14px"><h3>Subscription payments</h3><p class="sub">Paid this month ${KES(t.monthCents / 100)} · all time ${KES(t.paidCents / 100)} · ${t.pending} waiting · ${t.failed} not completed</p>
+    <div class="bar"><select onchange="payFilter(this.value)">${[['', 'All'], ['paid', 'Paid'], ['pending', 'Waiting'], ['failed', 'Not paid'], ['expired', 'Expired']].map((o) => `<option value="${o[0]}" ${PAY.f == o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select><button class="g2" onclick="PAY.rows=null;render()">Refresh</button></div>
+    ${rows ? `<table><tr><th>When</th><th>Institution</th><th>Plan</th><th>Amount</th><th>Status</th><th>Receipt</th><th>Phone</th></tr>${rows}</table>` : '<p class="sub">No payments.</p>'}</div>`;
+};
+const _tb99b = table;
+table = function (k, m) { return k == 'billing' ? billingUI() : _tb99b(k, m); };
 
 // ===== Executive dashboard: coloured key figures, finance / students / HR panels, trends and what needs attention =====
 // Cloud mode shows real figures from the server (GET /v1/dashboard), limited to what the person may see. Local mode shows what this computer holds.
