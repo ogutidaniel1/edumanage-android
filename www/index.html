@@ -2444,21 +2444,25 @@ const APPQ = { i: null, ok: true }, APPV = { ref: '', letter: null, info: null }
 const apV = (id) => ((document.querySelector('#' + id) || {}).value || '').trim();
 const apErr = (m) => { const l = document.querySelector('#le'); if (l) l.textContent = m; };
 
-// ----- sign-in screen: student wording and the two applicant buttons -----
+// ----- sign-in screen: the institution code is optional; applicant screens are reached from the school website -----
 const _cl94 = cloudLoginUI;
 cloudLoginUI = function () {
   if (mode == 'cloudapply') { applyUI(); return; }
   if (mode == 'cloudcheck') { checkUI(); return; }
   _cl94();
   if (mode == 'cloud') {
-    const e = document.querySelector('#ce'); if (e) e.placeholder = 'Email (staff) or admission number (students)';
-    const g = M.querySelector('div[style*="display:grid"]');
-    if (g) g.insertAdjacentHTML('afterbegin', '<p class="sub" style="margin:0">Students: sign in with your <b>admission number</b> and your <b>ID number or birth certificate number</b> as the password.</p>');
-    if (g) g.insertAdjacentHTML('beforeend', `<hr style="width:100%;border:0;border-top:1px solid #d6dde0"><button class="g2" onclick="mode='cloudapply';render()">Apply online</button><button class="g2" onclick="mode='cloudcheck';render()">Check my application / download admission letter</button>`);
+    // The institution code is optional: the server finds the institution from the sign-in name and password.
+    const e = document.querySelector('#ce'); if (e) e.placeholder = 'Email or admission number';
+    const c = document.querySelector('#cc'); if (c) c.placeholder = 'Institution code (optional)';
   }
 };
 const _lu94 = loginUI;
-loginUI = function () { if (ready && ['cloudapply', 'cloudcheck'].includes(mode)) { cloudLoginUI(); return; } _lu94(); };
+// Applicants normally arrive from the school's own website. A link ending in #apply or #check opens those screens directly.
+let hashDone = false;
+loginUI = function () {
+  if (ready && !hashDone && !logged) { hashDone = true; if (/^#apply/i.test(location.hash)) mode = 'cloudapply'; else if (/^#check/i.test(location.hash)) mode = 'cloudcheck'; }
+  if (ready && ['cloudapply', 'cloudcheck'].includes(mode)) { cloudLoginUI(); return; } _lu94();
+};
 const _clg94 = cloudLogin;
 cloudLogin = async function () {
   await _clg94();
