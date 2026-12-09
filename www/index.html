@@ -3094,6 +3094,41 @@ async function accountSave() {
   await actKeep(() => http('PUT', '/v1/users/' + u.id + '/account', { roles, status: $('#ac_status').value, username: $('#ac_user').value.trim() }), 'Account saved for ' + u.user + '.');
 }
 
+// Settings: the institution's own outgoing email (its own domain) and the log of what was sent.
+const EML = { loaded: false, s: null, log: [], msg: '' };
+const _csEml = cloudSettings;
+cloudSettings = function () { return _csEml() + (isCloud && hasPerm('settings.manage') ? emlUI() : ''); };
+async function emlLoad() {
+  try { EML.s = (await http('GET', '/v1/mail-settings')).settings; EML.log = await http('GET', '/v1/mail-log'); } catch (e) { EML.msg = e.message; }
+  if (isCloud && cur == 'settings') render();
+}
+function emlUI() {
+  if (!EML.loaded) { EML.loaded = true; emlLoad(); }
+  const s = EML.s || { host: '', port: 465, secure: true, username: '', hasPassword: false, fromName: '', fromEmail: '', replyTo: '', enabled: true };
+  const f = (id, label, val, extra = '') => `<label>${label}<input id="${id}" value="${esc(val)}" ${extra}></label>`;
+  const log = EML.log.slice(0, 12).map((e) => `<tr><td>${esc(String(e.created_at).slice(0, 16).replace('T', ' '))}</td><td>${esc(e.to_email)}</td><td>${esc(e.subject)}</td><td><span class="pill ${e.status == 'sent' ? '' : 'b'}" title="${esc(e.error || '')}">${esc(e.status)}</span>${e.error ? ' <span class="sub">' + esc(e.error) + '</span>' : ''}</td><td>${e.status == 'failed' ? `<button class="g2" onclick="emlAct('retry','${e.id}')">Retry</button> ` : ''}${e.template && e.status != 'queued' ? `<button class="g2" onclick="emlAct('resend','${e.id}')">Resend</button>` : ''}</td></tr>`).join('');
+  return `<div class="card" style="margin-top:14px"><h3>Institution email</h3><p class="sub">Staff login details, applicant receipts and admission emails are sent from <b>your own mail server and domain</b>, not from EduManage. Use the SMTP details from your own email provider (for example mail.yourschool.ac.ke, port 465). Until this is set up, those emails are not sent.</p>
+<div class="fg">${f('em_host', 'Mail server (SMTP host)', s.host, 'placeholder="mail.yourschool.ac.ke"')}${f('em_port', 'Port', s.port, 'type="number"')}${f('em_user', 'Username', s.username, 'placeholder="info@yourschool.ac.ke"')}<label>Password<input id="em_pass" type="password" autocomplete="new-password" placeholder="${s.hasPassword ? 'Saved. Leave empty to keep it' : 'Mailbox password'}"></label>
+${f('em_fname', 'Sender name', s.fromName, 'placeholder="Your School"')}${f('em_from', 'Sender address', s.fromEmail, 'placeholder="info@yourschool.ac.ke"')}${f('em_reply', 'Reply-to (optional)', s.replyTo)}</div>
+<div style="display:flex;gap:16px;margin-top:8px"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="em_secure" ${s.secure ? 'checked' : ''}>Secure connection (SSL/TLS, port 465)</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="em_on" ${s.enabled ? 'checked' : ''}>Sending is on</label></div>
+<div class="bar"><button onclick="emlSave()">Save email settings</button><input id="em_to" placeholder="Send a test to (your email)" style="width:240px"><button class="g2" onclick="emlTest()">Send test email</button></div><p class="sub">${esc(EML.msg)}</p>
+${log ? `<table><tr><th>When</th><th>To</th><th>Subject</th><th>Result</th><th></th></tr>${log}</table>` : ''}</div>`;
+}
+const emlV = (id) => (($('#' + id) || {}).value || '').trim();
+async function emlSave() {
+  try {
+    const body = { host: emlV('em_host'), port: +emlV('em_port') || 465, secure: !!($('#em_secure') || {}).checked, enabled: !!($('#em_on') || {}).checked, username: emlV('em_user'), fromName: emlV('em_fname'), fromEmail: emlV('em_from'), replyTo: emlV('em_reply') };
+    const p = ($('#em_pass') || {}).value; if (p) body.password = p;
+    EML.s = (await http('PUT', '/v1/mail-settings', body)).settings; EML.msg = 'Saved. Use "Send test email" to check it.'; toast('Email settings saved.');
+  } catch (e) { EML.msg = e.message; }
+  render();
+}
+async function emlTest() {
+  try { const to = emlV('em_to'); await http('POST', '/v1/mail-settings/test', { to }); EML.msg = 'Test email queued. Check the list below in a few seconds.'; await emlLoad(); setTimeout(emlLoad, 4000); }
+  catch (e) { EML.msg = e.message; render(); }
+}
+async function emlAct(what, id) { try { await http('POST', '/v1/mail-log/' + id + '/' + what); EML.msg = what == 'retry' ? 'Queued for another try.' : 'A new copy is queued.'; await emlLoad(); } catch (e) { EML.msg = e.message; render(); } }
+
 // ===== Student portal and school website (cloud) =====
 // Students are ordinary users of the one identity system. The Super Admin decides which services exist and which details are shown,
 // and manages student accounts. The same app runs on the web at /app?code=<school> and the school's public page is /s/<school>.
